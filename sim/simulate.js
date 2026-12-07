@@ -1,0 +1,274 @@
+import { mkdir, writeFile } from 'node:fs/promises';
+import process from 'node:process';
+import path from 'node:path';
+import {
+  BASE_INCOME,
+  SURVIVAL_TAX,
+  TOTAL_ROUNDS,
+  computeFinalVP,
+  createInitialState,
+  getMaintenanceCost,
+  getUpgradeCost,
+  processRound,
+  setRandom,
+} from '../src/gameLogic.js';
+
+const STRATEGIES = ['spender', 'builder', 'freerider', 'hawk', 'banker'];
+const PLAYER_ZERO_STRATEGIES = ['freerider', 'freerider_lifestyle'];
+const CSV_COLUMNS = [
+  'label',
+  'game',
+  'seed',
+  'player',
+  'strategy',
+  'rank',
+  'totalVP',
+  'lifestyleVP',
+  'reserveVP',
+  'survivalBonus',
+  'econLeadershipVP',
+  'milSupremacyVP',
+  'bankruptcyCount',
+  'attackCount',
+  'totalPlunder',
+  'totalEconomyContribution',
+  'finalBalance',
+  'finalMilitary',
+  'isWinner',
+  'crashes',
+  'averagePoolTotal',
+];
+
+function parseArguments(args) {
+  const options = { games: 1000, seed: 42, label: 'baseline', out: null, p0: 'freerider' };
+  for (let i = 0; i < args.length; i++) {
+    const option = args[i];
+    if (!['--games', '--seed', '--label', '--out', '--p0'].includes(option)) {
+      throw new Error(`Unknown option: ${option}`);
+    }
+
+    const value = args[i + 1];
+    if (value === undefined || value.startsWith('--')) {
+      throw new Error(`Missing value for ${option}`);
+    }
+    i++;
+
+    if (option === '--games') {
+      options.games = Number(value);
+      if (!Number.isInteger(options.games) || options.games < 1) {
+        throw new Error('--games must be a positive whole number');
+      }
+    } else if (option === '--seed') {
+      options.seed = Number(value);
+      if (!Number.isSafeInteger(options.seed)) {
+        throw new Error('--seed must be a whole number');
+      }
+    } else if (option === '--label') {
+      options.label = value;
+    } else if (option === '--out') {
+      options.out = value;
+    } else {
+      if (!PLAYER_ZERO_STRATEGIES.includes(value)) {
+        throw new Error(`--p0 must be one of: ${PLAYER_ZERO_STRATEGIES.join(', ')}`);
+      }
+      options.p0 = value;
+    }
+  }
+
+  if (!options.out) options.out = path.join('results', `${options.label}.csv`);
+  return options;
+}
+
+function mulberry32(seed) {
+  let state = seed >>> 0;
+  return function nextRandom() {
+    state += 0x6D2B79F5;
+    let value = state;
+    value = Math.imul(value ^ (value >>> 15), value | 1);
+    value ^= value + Math.imul(value ^ (value >>> 7), value | 61);
+    return ((value ^ (value >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+function freeRiderPolicy() {
+  return {
+    economy: 0,
+    military: 0,
+    lifestyle: 0,
+    lifestyleAction: 'maintain',
+    attackTarget: null,
+  };
+}
+
+function freeRiderLifestylePolicy(player) {
+  const available = player.balance + BASE_INCOME - SURVIVAL_TAX
+    - getMaintenanceCost(player.lifestyleLevel);
+  const nextLevelCost = getUpgradeCost(player.lifestyleLevel + 1);
+  const canUpgrade = available >= nextLevelCost;
+
+  return {
+    economy: 0,
+    military: 0,
+    lifestyle: canUpgrade ? nextLevelCost : 0,
+    lifestyleAction: canUpgrade ? 'upgrade' : 'maintain',
+    attackTarget: null,
+  };
+}
+
+function strategyFor(player, playerZeroStrategy) {
+  return player.id === 0 ? playerZeroStrategy : player.profile.id;
+}
+
+function csvValue(value) {
+  const text = String(value);
+  return /[",\r\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
+}
+
+function simulateGame(gameIndex, baseSeed, playerZeroStrategy) {
+  const seed = baseSeed + gameIndex;
+  setRandom(mulberry32(seed));
+
+  const stateAtStart = createInitialState('FreeRider', 'FreeRider');
+  stateAtStart.round = 1;
+  let state = stateAtStart;
+
+  for (let round = 1; round <= TOTAL_ROUNDS; round++) {
+    const policy = playerZeroStrategy === 'freerider_lifestyle'
+      ? freeRiderLifestylePolicy(state.players[0])
+      : freeRiderPolicy(state.players[0]);
+    state = processRound(state, policy);
+    if (round < TOTAL_ROUNDS) state.round++;
+  }
+
+  const scores = computeFinalVP(state.players, state.history);
+  const winnerVP = scores[0].totalVP;
+  const winnerIds = new Set(
+    scores.filter(score => score.totalVP === winnerVP).map(score => score.id),
+  );
+  const rankByPlayerId = new Map();
+  let rank = 0;
+  let previousVP;
+  scores.forEach((score, index) => {
+    if (score.totalVP !== previousVP) rank = index + 1;
+    rankByPlayerId.set(score.id, rank);
+    previousVP = score.totalVP;
+  });
+
+  const crashes = state.history.filter(entry => entry.crashed).length;
+  const averagePoolTotal = state.history.reduce((sum, entry) => sum + entry.poolTotal, 0)
+    / state.history.length;
+  const playersById = new Map(state.players.map(player => [player.id, player]));
+  const combatByPlayerId = new Map(state.players.map(player => [player.id, {
+    attackCount: 0,
+    totalPlunder: 0,
+  }]));
+  const playerIdByName = new Map(state.players.map(player => [player.name, player.id]));
+  for (const log of state.debugLogs) {
+    for (const attack of log.phases.military.attacks) {
+      const attackerId = playerIdByName.get(attack.attacker);
+      if (attackerId === undefined) continue;
+      const combat = combatByPlayerId.get(attackerId);
+      combat.attackCount++;
+      combat.totalPlunder += attack.plunder;
+    }
+  }
+
+  return {
+    seed,
+    scores,
+    playersById,
+    winnerIds,
+    rankByPlayerId,
+    combatByPlayerId,
+    crashes,
+    averagePoolTotal,
+  };
+}
+
+async function main() {
+  const options = parseArguments(process.argv.slice(2));
+  const strategies = options.p0 === 'freerider_lifestyle'
+    ? [...STRATEGIES.slice(0, 2), 'freerider_lifestyle', ...STRATEGIES.slice(3)]
+    : STRATEGIES;
+  const summary = new Map(strategies.map(strategy => [strategy, {
+    wins: 0,
+    totalVP: 0,
+    totalRank: 0,
+    bankruptcies: 0,
+    players: 0,
+  }]));
+  const rows = [CSV_COLUMNS.join(',')];
+  let tiedGames = 0;
+  let tiedWinnerCount = 0;
+
+  for (let gameIndex = 0; gameIndex < options.games; gameIndex++) {
+    const result = simulateGame(gameIndex, options.seed, options.p0);
+    if (result.winnerIds.size > 1) {
+      tiedGames++;
+      tiedWinnerCount += result.winnerIds.size;
+    }
+
+    for (const score of result.scores) {
+      const player = result.playersById.get(score.id);
+      const strategy = strategyFor(player, options.p0);
+      const combat = result.combatByPlayerId.get(player.id);
+      const stats = summary.get(strategy);
+      const playerRank = result.rankByPlayerId.get(player.id);
+      stats.wins += result.winnerIds.has(player.id) ? 1 : 0;
+      stats.totalVP += score.totalVP;
+      stats.totalRank += playerRank;
+      stats.bankruptcies += player.bankruptcyCount;
+      stats.players++;
+
+      const row = {
+        label: options.label,
+        game: gameIndex + 1,
+        seed: result.seed,
+        player: player.name,
+        strategy,
+        rank: playerRank,
+        totalVP: score.totalVP,
+        lifestyleVP: score.lifestyleVP,
+        reserveVP: score.reserveVP,
+        survivalBonus: score.survivalBonus,
+        econLeadershipVP: score.econLeadershipVP,
+        milSupremacyVP: score.milSupremacyVP,
+        bankruptcyCount: player.bankruptcyCount,
+        attackCount: combat.attackCount,
+        totalPlunder: combat.totalPlunder.toFixed(2),
+        totalEconomyContribution: score.totalEconomyContribution,
+        finalBalance: player.balance,
+        finalMilitary: score.military,
+        isWinner: result.winnerIds.has(player.id),
+        crashes: result.crashes,
+        averagePoolTotal: result.averagePoolTotal.toFixed(2),
+      };
+      rows.push(CSV_COLUMNS.map(column => csvValue(row[column])).join(','));
+    }
+  }
+
+  const outputPath = path.resolve(options.out);
+  await mkdir(path.dirname(outputPath), { recursive: true });
+  await writeFile(outputPath, `${rows.join('\n')}\n`, 'utf8');
+
+  const summaryRows = strategies.map(strategy => {
+    const stats = summary.get(strategy);
+    return {
+      Strategy: strategy,
+      'Win rate %': ((stats.wins / options.games) * 100).toFixed(2),
+      'Average VP': (stats.totalVP / stats.players).toFixed(2),
+      'Average rank': (stats.totalRank / stats.players).toFixed(2),
+      'Average bankruptcies': (stats.bankruptcies / stats.players).toFixed(2),
+    };
+  });
+
+  console.log(`Simulated ${options.games} games with base seed ${options.seed}.`);
+  console.log(`CSV written to ${outputPath}`);
+  console.table(summaryRows);
+  console.log(`Games with tied winners: ${tiedGames} (${tiedWinnerCount} tied winner entries).`);
+}
+
+main().catch(error => {
+  console.error(error);
+  process.exitCode = 1;
+});
