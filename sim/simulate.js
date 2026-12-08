@@ -17,7 +17,8 @@ import {
 } from '../src/gameLogic.js';
 
 const STRATEGIES = ['spender', 'builder', 'freerider', 'hawk', 'banker'];
-const PLAYER_ZERO_STRATEGIES = ['freerider', 'freerider_lifestyle'];
+const PLAYER_ZERO_STRATEGIES = ['freerider', 'freerider_lifestyle', 'cooperator_lifestyle'];
+const LIFESTYLE_OPTIONS = { maxLifestyle: 5, safetyBuffer: 0 };
 const CSV_COLUMNS = [
   'label',
   'game',
@@ -51,12 +52,13 @@ function parseArguments(args) {
     label: 'baseline',
     out: null,
     p0: 'freerider',
+    p0Contrib: 0.3,
     preset: 'original',
     sets: [],
   };
   for (let i = 0; i < args.length; i++) {
     const option = args[i];
-    if (!['--games', '--seed', '--label', '--out', '--p0', '--preset', '--set'].includes(option)) {
+    if (!['--games', '--seed', '--label', '--out', '--p0', '--p0-contrib', '--preset', '--set'].includes(option)) {
       throw new Error(`Unknown option: ${option}`);
     }
 
@@ -87,11 +89,16 @@ function parseArguments(args) {
       }
     } else if (option === '--set') {
       options.sets.push(value);
-    } else {
+    } else if (option === '--p0') {
       if (!PLAYER_ZERO_STRATEGIES.includes(value)) {
         throw new Error(`--p0 must be one of: ${PLAYER_ZERO_STRATEGIES.join(', ')}`);
       }
       options.p0 = value;
+    } else if (option === '--p0-contrib') {
+      options.p0Contrib = Number(value);
+      if (!Number.isFinite(options.p0Contrib) || options.p0Contrib < 0 || options.p0Contrib > 1) {
+        throw new Error('--p0-contrib must be a number from 0 to 1');
+      }
     }
   }
 
@@ -120,23 +127,59 @@ function freeRiderPolicy() {
   };
 }
 
-function freeRiderLifestylePolicy(player) {
+function planLifestyle(player, { maxLifestyle, safetyBuffer }) {
   const available = player.balance + BASE_INCOME - SURVIVAL_TAX
     - getMaintenanceCost(player.lifestyleLevel);
   const nextLevelCost = getUpgradeCost(player.lifestyleLevel + 1);
-  const canUpgrade = available >= nextLevelCost;
+  const canUpgrade = player.lifestyleLevel < maxLifestyle
+    && available >= nextLevelCost + safetyBuffer;
+  return {
+    available,
+    lifestyle: canUpgrade ? nextLevelCost : 0,
+    lifestyleAction: canUpgrade ? 'upgrade' : 'maintain',
+  };
+}
+
+function freeRiderLifestylePolicy(player, options = LIFESTYLE_OPTIONS) {
+  const lifestylePlan = planLifestyle(player, options);
 
   return {
     economy: 0,
     military: 0,
-    lifestyle: canUpgrade ? nextLevelCost : 0,
-    lifestyleAction: canUpgrade ? 'upgrade' : 'maintain',
+    lifestyle: lifestylePlan.lifestyle,
+    lifestyleAction: lifestylePlan.lifestyleAction,
     attackTarget: null,
   };
 }
 
-function strategyFor(player, playerZeroStrategy) {
-  return player.id === 0 ? playerZeroStrategy : player.profile.id;
+function cooperatorLifestylePolicy(player, contribShare, options = LIFESTYLE_OPTIONS) {
+  const lifestylePlan = planLifestyle(player, options);
+  const availableAfterLifestyle = Math.max(
+    0,
+    lifestylePlan.available - lifestylePlan.lifestyle - options.safetyBuffer,
+  );
+
+  return {
+    economy: Math.floor(availableAfterLifestyle * contribShare),
+    military: 0,
+    lifestyle: lifestylePlan.lifestyle,
+    lifestyleAction: lifestylePlan.lifestyleAction,
+    attackTarget: null,
+  };
+}
+
+function playerZeroStrategyName(options) {
+  if (options.p0 === 'cooperator_lifestyle') {
+    // Reuse the legacy label so a zero-share run has an identical CSV.
+    return options.p0Contrib === 0
+      ? 'freerider_lifestyle'
+      : `cooperator_lifestyle_${options.p0Contrib}`;
+  }
+  return options.p0;
+}
+
+function strategyFor(player, options) {
+  return player.id === 0 ? playerZeroStrategyName(options) : player.profile.id;
 }
 
 function csvValue(value) {
@@ -144,7 +187,7 @@ function csvValue(value) {
   return /[",\r\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
 }
 
-function simulateGame(gameIndex, baseSeed, playerZeroStrategy) {
+function simulateGame(gameIndex, baseSeed, options) {
   const seed = baseSeed + gameIndex;
   setRandom(mulberry32(seed));
 
@@ -153,9 +196,14 @@ function simulateGame(gameIndex, baseSeed, playerZeroStrategy) {
   let state = stateAtStart;
 
   for (let round = 1; round <= TOTAL_ROUNDS; round++) {
-    const policy = playerZeroStrategy === 'freerider_lifestyle'
-      ? freeRiderLifestylePolicy(state.players[0])
-      : freeRiderPolicy(state.players[0]);
+    let policy;
+    if (options.p0 === 'freerider_lifestyle') {
+      policy = freeRiderLifestylePolicy(state.players[0]);
+    } else if (options.p0 === 'cooperator_lifestyle') {
+      policy = cooperatorLifestylePolicy(state.players[0], options.p0Contrib);
+    } else {
+      policy = freeRiderPolicy(state.players[0]);
+    }
     state = processRound(state, policy);
     if (round < TOTAL_ROUNDS) state.round++;
   }
@@ -245,9 +293,11 @@ async function main() {
   console.log(JSON.stringify(balance, null, 2));
   console.log(`Balance values written to ${paramsPath}`);
 
-  const strategies = options.p0 === 'freerider_lifestyle'
-    ? [...STRATEGIES.slice(0, 2), 'freerider_lifestyle', ...STRATEGIES.slice(3)]
-    : STRATEGIES;
+  const strategies = [
+    ...STRATEGIES.slice(0, 2),
+    playerZeroStrategyName(options),
+    ...STRATEGIES.slice(3),
+  ];
   const summary = new Map(strategies.map(strategy => [strategy, {
     wins: 0,
     totalVP: 0,
@@ -260,7 +310,7 @@ async function main() {
   let tiedWinnerCount = 0;
 
   for (let gameIndex = 0; gameIndex < options.games; gameIndex++) {
-    const result = simulateGame(gameIndex, options.seed, options.p0);
+    const result = simulateGame(gameIndex, options.seed, options);
     if (result.winnerIds.size > 1) {
       tiedGames++;
       tiedWinnerCount += result.winnerIds.size;
@@ -268,7 +318,7 @@ async function main() {
 
     for (const score of result.scores) {
       const player = result.playersById.get(score.id);
-      const strategy = strategyFor(player, options.p0);
+      const strategy = strategyFor(player, options);
       const combat = result.combatByPlayerId.get(player.id);
       const stats = summary.get(strategy);
       const playerRank = result.rankByPlayerId.get(player.id);
