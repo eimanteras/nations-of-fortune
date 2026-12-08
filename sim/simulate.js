@@ -35,6 +35,7 @@ const CSV_COLUMNS = [
   'bankruptcyCount',
   'attackCount',
   'timesAttacked',
+  'lifestyleLevelsLostToAttacks',
   'totalPlunder',
   'totalPlunderLost',
   'totalEconomyContribution',
@@ -229,6 +230,7 @@ function simulateGame(gameIndex, baseSeed, options) {
   const combatByPlayerId = new Map(state.players.map(player => [player.id, {
     attackCount: 0,
     timesAttacked: 0,
+    lifestyleLevelsLostToAttacks: 0,
     totalPlunder: 0,
     totalPlunderLost: 0,
   }]));
@@ -245,6 +247,7 @@ function simulateGame(gameIndex, baseSeed, options) {
       if (defenderId !== undefined) {
         const defenderCombat = combatByPlayerId.get(defenderId);
         defenderCombat.timesAttacked++;
+        defenderCombat.lifestyleLevelsLostToAttacks += attack.lifestyleLevelsLost;
         if (attack.plunder > 0) {
           defenderCombat.totalPlunderLost += attack.plunder / (1 - plunderDestruction);
         }
@@ -303,6 +306,7 @@ async function main() {
     totalVP: 0,
     totalRank: 0,
     bankruptcies: 0,
+    lifestyleLevelsLostToAttacks: 0,
     players: 0,
   }]));
   const rows = [CSV_COLUMNS.join(',')];
@@ -326,6 +330,7 @@ async function main() {
       stats.totalVP += score.totalVP;
       stats.totalRank += playerRank;
       stats.bankruptcies += player.bankruptcyCount;
+      stats.lifestyleLevelsLostToAttacks += combat.lifestyleLevelsLostToAttacks;
       stats.players++;
 
       const row = {
@@ -344,6 +349,7 @@ async function main() {
         bankruptcyCount: player.bankruptcyCount,
         attackCount: combat.attackCount,
         timesAttacked: combat.timesAttacked,
+        lifestyleLevelsLostToAttacks: combat.lifestyleLevelsLostToAttacks,
         totalPlunder: combat.totalPlunder.toFixed(2),
         totalPlunderLost: combat.totalPlunderLost.toFixed(2),
         totalEconomyContribution: score.totalEconomyContribution,
@@ -369,6 +375,9 @@ async function main() {
       'Average VP': (stats.totalVP / stats.players).toFixed(2),
       'Average rank': (stats.totalRank / stats.players).toFixed(2),
       'Average bankruptcies': (stats.bankruptcies / stats.players).toFixed(2),
+      'Average lifestyle levels lost to attacks': (
+        stats.lifestyleLevelsLostToAttacks / stats.players
+      ).toFixed(2),
     };
   });
 

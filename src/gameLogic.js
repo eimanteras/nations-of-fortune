@@ -21,6 +21,8 @@ const BALANCE_PRESETS = {
     OPTIMAL_INVESTMENT_HIGH: 25,
     PLUNDER_DESTRUCTION: 0.30,
     MILITARY_DECAY_RATE: 0.25,
+    ATTACK_LIFESTYLE_RATIO: 0,
+    ATTACK_LIFESTYLE_LEVELS_LOST: 1,
     AI_PROFILE_MAX_LIFESTYLE: {
       hawk: 2,
       spender: 5,
@@ -103,6 +105,7 @@ function setBalance(presetNameOrObject) {
     'OPTIMAL_INVESTMENT_HIGH',
     'PLUNDER_DESTRUCTION',
     'MILITARY_DECAY_RATE',
+    'ATTACK_LIFESTYLE_RATIO',
     'SURVIVAL_BONUS_VP',
   ];
   if (!Number.isInteger(nextBalance.GROUP_SIZE) || nextBalance.GROUP_SIZE < 1
@@ -113,6 +116,9 @@ function setBalance(presetNameOrObject) {
       || nextBalance.PLUNDER_DESTRUCTION >= 1
       || nextBalance.MILITARY_DECAY_RATE < 0
       || nextBalance.MILITARY_DECAY_RATE > 1
+      || nextBalance.ATTACK_LIFESTYLE_RATIO < 0
+      || !Number.isInteger(nextBalance.ATTACK_LIFESTYLE_LEVELS_LOST)
+      || nextBalance.ATTACK_LIFESTYLE_LEVELS_LOST < 1
       || nextBalance.SURVIVAL_BONUS_VP < 0) {
     throw new Error('Balance settings must contain valid numeric values');
   }
@@ -234,6 +240,16 @@ function resolveAttack(attacker, defender) {
   const defenderAttrition = defender.military * (0.10 + 0.30 * t);
   attacker.military = Math.max(0, attacker.military - attackerAttrition);
   defender.military = Math.max(0, defender.military - defenderAttrition);
+  let lifestyleLevelsLost = 0;
+  if (currentBalance.ATTACK_LIFESTYLE_RATIO > 0
+      && ratio >= currentBalance.ATTACK_LIFESTYLE_RATIO) {
+    const previousLifestyleLevel = defender.lifestyleLevel;
+    defender.lifestyleLevel = Math.max(
+      0,
+      defender.lifestyleLevel - currentBalance.ATTACK_LIFESTYLE_LEVELS_LOST,
+    );
+    lifestyleLevelsLost = previousLifestyleLevel - defender.lifestyleLevel;
+  }
   let plunder = 0;
   if (ratio > 1.0) {
     const plunderRate = Math.min(0.15, 0.15 * (ratio - 1.0));
@@ -242,7 +258,7 @@ function resolveAttack(attacker, defender) {
     defender.balance -= grossPlunder;
     attacker.balance += plunder;
   }
-  return { attackerAttrition, defenderAttrition, plunder, ratio };
+  return { attackerAttrition, defenderAttrition, lifestyleLevelsLost, plunder, ratio };
 }
 
 // ─── Bankruptcy ──────────────────────────────────────────────────────────────
@@ -847,7 +863,10 @@ function processRound(state, humanAllocation) {
     if (!attacker || !defender) return;
     const result = resolveAttack(attacker, defender);
     attackResults.push({ ...atk, ...result });
-    events.push(`${attacker.name} attacked ${defender.name}! (ratio: ${result.ratio.toFixed(2)}, plunder: ${result.plunder.toFixed(1)})`);
+    const lifestyleDamage = result.lifestyleLevelsLost > 0
+      ? `, lifestyle levels lost: ${result.lifestyleLevelsLost}`
+      : '';
+    events.push(`${attacker.name} attacked ${defender.name}! (ratio: ${result.ratio.toFixed(2)}, plunder: ${result.plunder.toFixed(1)}${lifestyleDamage})`);
   });
 
   log.phases.military = {
@@ -860,6 +879,7 @@ function processRound(state, humanAllocation) {
       ratio: pn(r.ratio),
       attackerAttrition: pn(r.attackerAttrition),
       defenderAttrition: pn(r.defenderAttrition),
+      lifestyleLevelsLost: r.lifestyleLevelsLost,
       plunder: pn(r.plunder),
     })),
   };
