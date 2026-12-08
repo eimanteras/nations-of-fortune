@@ -40,6 +40,7 @@ const CSV_COLUMNS = [
   'totalPlunder',
   'totalPlunderLost',
   'totalEconomyContribution',
+  'interestEarned',
   'finalBalance',
   'finalMilitary',
   'isWinner',
@@ -351,6 +352,15 @@ function simulateGame(gameIndex, baseSeed, options) {
       }
     }
   }
+  const interestByPlayerId = new Map(state.players.map(player => [player.id, 0]));
+  for (const log of state.debugLogs) {
+    for (const playerInterest of log.phases.reserveInterest.players) {
+      interestByPlayerId.set(
+        playerInterest.id,
+        interestByPlayerId.get(playerInterest.id) + playerInterest.interestEarned,
+      );
+    }
+  }
 
   return {
     seed,
@@ -359,6 +369,7 @@ function simulateGame(gameIndex, baseSeed, options) {
     winnerIds,
     rankByPlayerId,
     combatByPlayerId,
+    interestByPlayerId,
     crashes,
     averagePoolTotal,
   };
@@ -404,6 +415,7 @@ async function main() {
     totalRank: 0,
     bankruptcies: 0,
     lifestyleLevelsLostToAttacks: 0,
+    interestEarned: 0,
     players: 0,
   }]));
   const rows = [CSV_COLUMNS.join(',')];
@@ -431,6 +443,7 @@ async function main() {
       stats.totalRank += playerRank;
       stats.bankruptcies += player.bankruptcyCount;
       stats.lifestyleLevelsLostToAttacks += combat.lifestyleLevelsLostToAttacks;
+      stats.interestEarned += result.interestByPlayerId.get(player.id);
       stats.players++;
 
       const row = {
@@ -453,6 +466,7 @@ async function main() {
         totalPlunder: combat.totalPlunder.toFixed(2),
         totalPlunderLost: combat.totalPlunderLost.toFixed(2),
         totalEconomyContribution: score.totalEconomyContribution,
+        interestEarned: result.interestByPlayerId.get(player.id).toFixed(2),
         finalBalance: player.balance,
         finalMilitary: score.military,
         isWinner: result.winnerIds.has(player.id),
@@ -479,6 +493,7 @@ async function main() {
       'Average lifestyle levels lost to attacks': (
         stats.lifestyleLevelsLostToAttacks / stats.players
       ).toFixed(2),
+      'Average interest earned': (stats.interestEarned / stats.players).toFixed(2),
     };
   });
 

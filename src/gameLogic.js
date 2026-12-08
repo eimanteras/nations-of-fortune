@@ -17,6 +17,10 @@ const BALANCE_PRESETS = {
       { level: 4, upgradeCost: 5, maintenance: 5, vpPerRound: 12 },
       { level: 5, upgradeCost: 7, maintenance: 7, vpPerRound: 15 },
     ],
+    LIFESTYLE_MAINTENANCE_MULTIPLIER: 1.0,
+    LIFESTYLE_UPGRADE_COST_MULTIPLIER: 1.0,
+    RESERVE_INTEREST_RATE: 0,
+    RESERVE_INTEREST_CAP: 5,
     OPTIMAL_INVESTMENT_LOW: 15,
     OPTIMAL_INVESTMENT_HIGH: 25,
     PLUNDER_DESTRUCTION: 0.30,
@@ -63,14 +67,17 @@ let LIFESTYLE_LEVELS = currentBalance.LIFESTYLE_LEVELS;
 // ─── Lifestyle Data ─────────────────────────────────────────────────────────
 function getUpgradeCost(level) {
   if (level < 0 || level > 5) return Infinity;
-  return LIFESTYLE_LEVELS[level].upgradeCost;
+  return Math.ceil(
+    LIFESTYLE_LEVELS[level].upgradeCost * currentBalance.LIFESTYLE_UPGRADE_COST_MULTIPLIER,
+  );
 }
 function getMaintenanceCost(level) {
-  return LIFESTYLE_LEVELS[level]?.maintenance ?? 0;
+  const original = LIFESTYLE_LEVELS[level]?.maintenance ?? 0;
+  return Math.ceil(original * currentBalance.LIFESTYLE_MAINTENANCE_MULTIPLIER);
 }
 function getDowngradeRefund(currentLevel, targetLevel) {
   if (targetLevel >= currentLevel) return 0;
-  const diff = LIFESTYLE_LEVELS[currentLevel].upgradeCost - LIFESTYLE_LEVELS[targetLevel].upgradeCost;
+  const diff = getUpgradeCost(currentLevel) - getUpgradeCost(targetLevel);
   return Math.floor(diff * 0.5);
 }
 function getVpPerRound(level) {
@@ -106,6 +113,10 @@ function setBalance(presetNameOrObject) {
     'PLUNDER_DESTRUCTION',
     'MILITARY_DECAY_RATE',
     'ATTACK_LIFESTYLE_RATIO',
+    'LIFESTYLE_MAINTENANCE_MULTIPLIER',
+    'LIFESTYLE_UPGRADE_COST_MULTIPLIER',
+    'RESERVE_INTEREST_RATE',
+    'RESERVE_INTEREST_CAP',
     'SURVIVAL_BONUS_VP',
   ];
   if (!Number.isInteger(nextBalance.GROUP_SIZE) || nextBalance.GROUP_SIZE < 1
@@ -117,6 +128,10 @@ function setBalance(presetNameOrObject) {
       || nextBalance.MILITARY_DECAY_RATE < 0
       || nextBalance.MILITARY_DECAY_RATE > 1
       || nextBalance.ATTACK_LIFESTYLE_RATIO < 0
+      || nextBalance.LIFESTYLE_MAINTENANCE_MULTIPLIER < 0
+      || nextBalance.LIFESTYLE_UPGRADE_COST_MULTIPLIER < 0
+      || nextBalance.RESERVE_INTEREST_RATE < 0
+      || nextBalance.RESERVE_INTEREST_CAP < 0
       || !Number.isInteger(nextBalance.ATTACK_LIFESTYLE_LEVELS_LOST)
       || nextBalance.ATTACK_LIFESTYLE_LEVELS_LOST < 1
       || nextBalance.SURVIVAL_BONUS_VP < 0) {
@@ -897,6 +912,25 @@ function processRound(state, humanAllocation) {
   log.phases.bankruptcy = bankruptcies.length > 0
     ? bankruptcies.map(b => ({ ...b, bailout: BANKRUPTCY_BAILOUT }))
     : 'none';
+
+  log.phases.reserveInterest = {
+    rate: currentBalance.RESERVE_INTEREST_RATE,
+    cap: currentBalance.RESERVE_INTEREST_CAP,
+    players: gs.players.map(p => {
+      const balanceBefore = p.balance;
+      const interestEarned = balanceBefore > 0
+        ? Math.min(balanceBefore * currentBalance.RESERVE_INTEREST_RATE, currentBalance.RESERVE_INTEREST_CAP)
+        : 0;
+      p.balance += interestEarned;
+      return {
+        id: p.id,
+        name: p.name,
+        balanceBefore: pn(balanceBefore),
+        interestEarned,
+        balanceAfter: pn(p.balance),
+      };
+    }),
+  };
 
   // Phase 7: VP
   gs.players.forEach(p => {
