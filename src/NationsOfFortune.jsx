@@ -367,7 +367,7 @@ function PreGameScreen({ onProceedToSurvey }) {
 function EndGameScreen({ gameState, onRestart }) {
   const players = gameState.players;
   const history = gameState.history;
-  const finalVP = computeFinalVP(players, history);
+  const finalVP = computeFinalVP(players);
   const human = players.find(p => p.isHuman);
   const archetype = getArchetype(human, history);
 
@@ -416,6 +416,7 @@ function EndGameScreen({ gameState, onRestart }) {
                   <th className="text-right pb-2">Survival</th>
                   <th className="text-right pb-2">Econ Lead</th>
                   <th className="text-right pb-2">Military</th>
+                  <th className="text-right pb-2">Contribution VP</th>
                   <th className="text-right pb-2 font-bold text-white">Total</th>
                 </tr>
               </thead>
@@ -437,6 +438,7 @@ function EndGameScreen({ gameState, onRestart }) {
                       <td className="py-2 text-right text-green-400">{p.survivalBonus}</td>
                       <td className="py-2 text-right text-blue-400">{p.econLeadershipVP}</td>
                       <td className="py-2 text-right text-orange-400">{p.milSupremacyVP}</td>
+                      <td className="py-2 text-right text-cyan-400">{p.contributionVP}</td>
                       <td className="py-2 text-right font-bold text-white">{p.totalVP}</td>
                     </tr>
                   );
@@ -500,6 +502,11 @@ function EndGameScreen({ gameState, onRestart }) {
 // ─── Main Game Screen ──────────────────────────────────────────────────────────
 function GameScreen({ gameState, onConfirmAllocation, onForceNext }) {
   const human = gameState.players[0];
+  const totalInterestEarned = gameState.debugLogs.reduce((total, log) => {
+    const playerInterest = log.phases.reserveInterest?.players
+      .find(player => player.id === human.id);
+    return total + (playerInterest?.interestEarned ?? 0);
+  }, 0);
   // Pre-compute available tokens after Phase 1 (income) and Phase 2 (deductions)
   const projectedBalance = human.balance + BASE_INCOME - SURVIVAL_TAX - getMaintenanceCost(human.lifestyleLevel);
   const available = Math.max(0, projectedBalance);
@@ -572,6 +579,9 @@ function GameScreen({ gameState, onConfirmAllocation, onForceNext }) {
                 <p className="text-slate-400 text-xs uppercase tracking-wider">Balance</p>
                 <p className="text-3xl font-bold text-blue-400">{available.toFixed(1)}</p>
                 <p className="text-slate-500 text-xs">tokens available</p>
+                <p className="text-green-400 text-xs mt-1">
+                  Interest earned: {totalInterestEarned.toFixed(2)}t
+                </p>
               </div>
               <div className="text-right">
                 <p className="text-slate-400 text-xs uppercase tracking-wider">VP</p>
@@ -670,6 +680,9 @@ function GameScreen({ gameState, onConfirmAllocation, onForceNext }) {
               {/* Lifestyle */}
               <div className="border border-slate-600 rounded-lg p-3">
                 <p className="text-xs text-yellow-400 font-medium mb-2">Lifestyle (Level {human.lifestyleLevel} → {lifestyleAction === 'upgrade' ? human.lifestyleLevel + 1 : lifestyleAction === 'downgrade' ? Math.max(0, human.lifestyleLevel - 1) : human.lifestyleLevel})</p>
+                <p className="text-xs text-slate-400 mb-2">
+                  Maintenance: {getMaintenanceCost(human.lifestyleLevel)}t per round
+                </p>
                 <div className="flex gap-2">
                   {canUpgrade && (
                     <button
@@ -931,6 +944,18 @@ function DebugPanel({ gameState }) {
                     </div>
                   </div>
                 )}
+
+                {/* Reserve interest */}
+                <div>
+                  <p className="text-yellow-400 font-bold mb-1">── Reserve Interest</p>
+                  <div className="bg-slate-800 rounded p-2 space-y-0.5 text-slate-300">
+                    {roundLog.phases.reserveInterest?.players.map(player => (
+                      <p key={player.id}>
+                        {player.name}: +{player.interestEarned.toFixed(2)} tokens
+                      </p>
+                    ))}
+                  </div>
+                </div>
 
                 {/* End state */}
                 <div>

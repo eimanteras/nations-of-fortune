@@ -19,6 +19,8 @@ const BALANCE_PRESETS = {
     ],
     LIFESTYLE_MAINTENANCE_MULTIPLIER: 1.0,
     LIFESTYLE_UPGRADE_COST_MULTIPLIER: 1.0,
+    LIFESTYLE_VP_MULTIPLIER: 1.0,
+    CONTRIBUTION_VP_PER_TOKEN: 0,
     RESERVE_INTEREST_RATE: 0,
     RESERVE_INTEREST_CAP: 5,
     OPTIMAL_INVESTMENT_LOW: 15,
@@ -39,7 +41,20 @@ BALANCE_PRESETS.v1 = {
   ...deepClone(BALANCE_PRESETS.original),
   POOL_EQUAL_SHARE: 1.0,
 };
-const ACTIVE_PRESET = 'v1';
+BALANCE_PRESETS.v2 = {
+  ...deepClone(BALANCE_PRESETS.original),
+  LIFESTYLE_MAINTENANCE_MULTIPLIER: 3,
+  LIFESTYLE_UPGRADE_COST_MULTIPLIER: 2,
+  LIFESTYLE_VP_MULTIPLIER: 0.6,
+  ECONOMIC_LEADERSHIP_VP: [80, 40],
+  MILITARY_SUPREMACY_VP: [100, 20],
+  CONTRIBUTION_VP_PER_TOKEN: 0.2,
+  RESERVE_INTEREST_RATE: 0.1,
+  RESERVE_INTEREST_CAP: 30,
+  ATTACK_LIFESTYLE_RATIO: 1.5,
+  ATTACK_LIFESTYLE_LEVELS_LOST: 1,
+};
+const ACTIVE_PRESET = 'v2';
 let currentBalance = deepClone(BALANCE_PRESETS[ACTIVE_PRESET]);
 let GROUP_SIZE = currentBalance.GROUP_SIZE;
 const TOTAL_ROUNDS = 22;
@@ -57,7 +72,6 @@ const BANKRUPTCY_LIFESTYLE_PENALTY = 0.50;
 const BANKRUPTCY_MILITARY_PENALTY = 0.50;
 const BANKRUPTCY_EFFICIENCY_PENALTY = 0.75;
 const BANKRUPTCY_PENALTY_DURATION = 3;
-const LIFESTYLE_VP_MULTIPLIER = 3;
 let SURVIVAL_BONUS_VP = currentBalance.SURVIVAL_BONUS_VP;
 let ECONOMIC_LEADERSHIP_VP = currentBalance.ECONOMIC_LEADERSHIP_VP;
 let MILITARY_SUPREMACY_VP = currentBalance.MILITARY_SUPREMACY_VP;
@@ -81,7 +95,8 @@ function getDowngradeRefund(currentLevel, targetLevel) {
   return Math.floor(diff * 0.5);
 }
 function getVpPerRound(level) {
-  return LIFESTYLE_LEVELS[level]?.vpPerRound ?? 0;
+  const original = LIFESTYLE_LEVELS[level]?.vpPerRound ?? 0;
+  return Math.round(original * currentBalance.LIFESTYLE_VP_MULTIPLIER);
 }
 
 function getBalance() {
@@ -115,6 +130,8 @@ function setBalance(presetNameOrObject) {
     'ATTACK_LIFESTYLE_RATIO',
     'LIFESTYLE_MAINTENANCE_MULTIPLIER',
     'LIFESTYLE_UPGRADE_COST_MULTIPLIER',
+    'LIFESTYLE_VP_MULTIPLIER',
+    'CONTRIBUTION_VP_PER_TOKEN',
     'RESERVE_INTEREST_RATE',
     'RESERVE_INTEREST_CAP',
     'SURVIVAL_BONUS_VP',
@@ -130,6 +147,8 @@ function setBalance(presetNameOrObject) {
       || nextBalance.ATTACK_LIFESTYLE_RATIO < 0
       || nextBalance.LIFESTYLE_MAINTENANCE_MULTIPLIER < 0
       || nextBalance.LIFESTYLE_UPGRADE_COST_MULTIPLIER < 0
+      || nextBalance.LIFESTYLE_VP_MULTIPLIER < 0
+      || nextBalance.CONTRIBUTION_VP_PER_TOKEN < 0
       || nextBalance.RESERVE_INTEREST_RATE < 0
       || nextBalance.RESERVE_INTEREST_CAP < 0
       || !Number.isInteger(nextBalance.ATTACK_LIFESTYLE_LEVELS_LOST)
@@ -994,7 +1013,7 @@ function processRound(state, humanAllocation) {
 }
 
 // ─── End Game VP Calculation ──────────────────────────────────────────────────
-function computeFinalVP(players, history) {
+function computeFinalVP(players) {
   const result = players.map(p => {
     const lifestyleVP = p.lifestyleVP || 0;
     const reserveVP = Math.floor(Math.max(0, p.balance));
@@ -1002,11 +1021,16 @@ function computeFinalVP(players, history) {
     return {
       id: p.id, name: p.name,
       lifestyleVP, reserveVP, survivalBonus,
-      econLeadershipVP: 0, milSupremacyVP: 0,
+      econLeadershipVP: 0, milSupremacyVP: 0, contributionVP: 0,
       totalEconomyContribution: p.totalEconomyContribution,
       military: p.military,
-      baseVP: lifestyleVP, reserveVP, survivalBonus,
     };
+  });
+
+  result.forEach(r => {
+    r.contributionVP = Math.floor(
+      r.totalEconomyContribution * currentBalance.CONTRIBUTION_VP_PER_TOKEN,
+    );
   });
 
   // Economic leadership
@@ -1020,7 +1044,8 @@ function computeFinalVP(players, history) {
   if (byMil[1]) byMil[1].milSupremacyVP = MILITARY_SUPREMACY_VP[1];
 
   result.forEach(r => {
-    r.totalVP = r.lifestyleVP + r.reserveVP + r.survivalBonus + r.econLeadershipVP + r.milSupremacyVP;
+    r.totalVP = r.lifestyleVP + r.reserveVP + r.survivalBonus + r.econLeadershipVP
+      + r.milSupremacyVP + r.contributionVP;
   });
 
   return result.sort((a, b) => b.totalVP - a.totalVP);

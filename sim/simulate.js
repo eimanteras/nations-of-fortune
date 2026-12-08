@@ -30,6 +30,7 @@ const CSV_COLUMNS = [
   'totalVP',
   'lifestyleVP',
   'reserveVP',
+  'contributionVP',
   'survivalBonus',
   'econLeadershipVP',
   'milSupremacyVP',
@@ -307,7 +308,7 @@ function simulateGame(gameIndex, baseSeed, options) {
     if (round < TOTAL_ROUNDS) state.round++;
   }
 
-  const scores = computeFinalVP(state.players, state.history);
+  const scores = computeFinalVP(state.players);
   const winnerVP = scores[0].totalVP;
   const winnerIds = new Set(
     scores.filter(score => score.totalVP === winnerVP).map(score => score.id),
@@ -456,6 +457,7 @@ async function main() {
         totalVP: score.totalVP,
         lifestyleVP: score.lifestyleVP,
         reserveVP: score.reserveVP,
+        contributionVP: score.contributionVP,
         survivalBonus: score.survivalBonus,
         econLeadershipVP: score.econLeadershipVP,
         milSupremacyVP: score.milSupremacyVP,
