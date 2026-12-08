@@ -1,0 +1,78 @@
+{
+  "GROUP_SIZE": 5,
+  "POOL_EQUAL_SHARE": 1,
+  "BONUS_MODE": "round",
+  "ECONOMIC_LEADERSHIP_VP": [
+    80,
+    40
+  ],
+  "MILITARY_SUPREMACY_VP": [
+    100,
+    20
+  ],
+  "ECONOMIC_LEADERSHIP_VP_ROUND": [
+    4,
+    2
+  ],
+  "MILITARY_SUPREMACY_VP_ROUND": [
+    3,
+    1
+  ],
+  "SURVIVAL_BONUS_VP": 10,
+  "LIFESTYLE_LEVELS": [
+    {
+      "level": 0,
+      "upgradeCost": 0,
+      "maintenance": 0,
+      "vpPerRound": 0
+    },
+    {
+      "level": 1,
+      "upgradeCost": 2,
+      "maintenance": 1,
+      "vpPerRound": 3
+    },
+    {
+      "level": 2,
+      "upgradeCost": 3,
+      "maintenance": 2,
+      "vpPerRound": 6
+    },
+    {
+      "level": 3,
+      "upgradeCost": 4,
+      "maintenance": 3,
+      "vpPerRound": 9
+    },
+    {
+      "level": 4,
+      "upgradeCost": 5,
+      "maintenance": 5,
+      "vpPerRound": 12
+    },
+    {
+      "level": 5,
+      "upgradeCost": 7,
+      "maintenance": 7,
+      "vpPerRound": 15
+    }
+  ],
+  "LIFESTYLE_MAINTENANCE_MULTIPLIER": 3,
+  "LIFESTYLE_UPGRADE_COST_MULTIPLIER": 2,
+  "LIFESTYLE_VP_MULTIPLIER": 0.6,
+  "CONTRIBUTION_VP_PER_TOKEN": 0.2,
+  "RESERVE_INTEREST_RATE": 0.1,
+  "RESERVE_INTEREST_CAP": 30,
+  "OPTIMAL_INVESTMENT_LOW": 15,
+  "OPTIMAL_INVESTMENT_HIGH": 25,
+  "PLUNDER_DESTRUCTION": 0.3,
+  "MILITARY_DECAY_RATE": 0.25,
+  "ATTACK_LIFESTYLE_RATIO": 1.5,
+  "ATTACK_LIFESTYLE_LEVELS_LOST": 1,
+  "AI_PROFILE_MAX_LIFESTYLE": {
+    "hawk": 2,
+    "spender": 5,
+    "banker": 1,
+    "builder": 3
+  }
+}
