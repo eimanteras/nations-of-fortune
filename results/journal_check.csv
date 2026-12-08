@@ -1,0 +1,6 @@
+label,game,seed,player,strategy,rank,totalVP,lifestyleVP,reserveVP,survivalBonus,econLeadershipVP,milSupremacyVP,bankruptcyCount,attackCount,timesAttacked,lifestyleLevelsLostToAttacks,totalPlunder,totalPlunderLost,totalEconomyContribution,finalBalance,finalMilitary,isWinner,crashes,averagePoolTotal
+journal_check,1,42,Aurelia,spender,1,277,177,80,10,0,10,0,0,0,0,0.00,0.00,365,80.09961959574997,20.640397427765265,true,7,70.45
+journal_check,1,42,Verdania,builder,2,248,189,29,10,20,0,0,0,0,0,0.00,0.00,557,29.77459514180219,1.1002567000687122,false,7,70.45
+journal_check,1,42,Ironhold,hawk,3,207,129,48,10,0,20,0,18,0,0,303.69,0.00,134,48.85977906273048,98.99906957692792,false,7,70.45
+journal_check,1,42,FreeRider,freerider,4,155,0,145,10,0,0,0,0,18,0,0.00,433.84,0,145.6796503841606,0,false,7,70.45
+journal_check,1,42,Valdris,banker,5,75,18,37,10,10,0,0,0,0,0,0.00,0.00,494,37.827283894611284,20.535263378230866,false,7,70.45

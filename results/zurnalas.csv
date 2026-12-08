@@ -1,0 +1,2 @@
+date,label,gitCommit,changedParams,preset,p0Policy,games,seed,winRateHawk,winRateSpender,winRateBanker,winRateBuilder,winRateP0,balanceScore,avgCrashes,avgBankruptcies,avgPoolTotal
+2026-12-08T04:12:55.263Z,journal_check,375b2f9-dirty,POOL_EQUAL_SHARE=0.9,original,freerider,1,42,0,100,0,0,0,0,7,0,70.45454545454545
