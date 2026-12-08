@@ -6,8 +6,11 @@ const BALANCE_PRESETS = {
   original: {
     GROUP_SIZE: 5,
     POOL_EQUAL_SHARE: 1.0,
+    BONUS_MODE: 'end',
     ECONOMIC_LEADERSHIP_VP: [20, 10],
     MILITARY_SUPREMACY_VP: [20, 10],
+    ECONOMIC_LEADERSHIP_VP_ROUND: [4, 2],
+    MILITARY_SUPREMACY_VP_ROUND: [5, 1],
     SURVIVAL_BONUS_VP: 10,
     LIFESTYLE_LEVELS: [
       { level: 0, upgradeCost: 0, maintenance: 0, vpPerRound: 0 },
@@ -54,7 +57,13 @@ BALANCE_PRESETS.v2 = {
   ATTACK_LIFESTYLE_RATIO: 1.5,
   ATTACK_LIFESTYLE_LEVELS_LOST: 1,
 };
-const ACTIVE_PRESET = 'v2';
+BALANCE_PRESETS.v3 = {
+  ...deepClone(BALANCE_PRESETS.v2),
+  BONUS_MODE: 'round',
+  ECONOMIC_LEADERSHIP_VP_ROUND: [4, 2],
+  MILITARY_SUPREMACY_VP_ROUND: [5, 1],
+};
+const ACTIVE_PRESET = 'v3';
 let currentBalance = deepClone(BALANCE_PRESETS[ACTIVE_PRESET]);
 let GROUP_SIZE = currentBalance.GROUP_SIZE;
 const TOTAL_ROUNDS = 22;
@@ -157,6 +166,15 @@ function setBalance(presetNameOrObject) {
     throw new Error('Balance settings must contain valid numeric values');
   }
   for (const key of ['ECONOMIC_LEADERSHIP_VP', 'MILITARY_SUPREMACY_VP']) {
+    if (!Array.isArray(nextBalance[key]) || nextBalance[key].length !== 2
+        || nextBalance[key].some(value => !Number.isFinite(value))) {
+      throw new Error(`${key} must contain two numeric values`);
+    }
+  }
+  if (!['end', 'round'].includes(nextBalance.BONUS_MODE)) {
+    throw new Error('BONUS_MODE must be "end" or "round"');
+  }
+  for (const key of ['ECONOMIC_LEADERSHIP_VP_ROUND', 'MILITARY_SUPREMACY_VP_ROUND']) {
     if (!Array.isArray(nextBalance[key]) || nextBalance[key].length !== 2
         || nextBalance[key].some(value => !Number.isFinite(value))) {
       throw new Error(`${key} must contain two numeric values`);
@@ -591,6 +609,7 @@ function createInitialState(playerName, nationName) {
         id: 0, name: playerName, nationName, isHuman: true,
         balance: 10, military: 0, lifestyleLevel: 0,
         totalEconomyContribution: 0, totalVP: 0, lifestyleVP: 0,
+        econBonusVP: 0, milBonusVP: 0,
         neverBankrupt: true, bankruptcyCount: 0, restructuringRoundsLeft: 0,
         profile: null, reactiveState: null,
       },
@@ -598,6 +617,7 @@ function createInitialState(playerName, nationName) {
         id: 1, name: 'Ironhold', nationName: 'Ironhold', isHuman: false,
         balance: 10, military: 0, lifestyleLevel: 0,
         totalEconomyContribution: 0, totalVP: 0, lifestyleVP: 0,
+        econBonusVP: 0, milBonusVP: 0,
         neverBankrupt: true, bankruptcyCount: 0, restructuringRoundsLeft: 0,
         profile: AGENT_PROFILES.hawk, reactiveState: createReactiveState(),
       },
@@ -657,6 +677,21 @@ function deepClone(obj) {
 
 // ─── Main Game Logic ──────────────────────────────────────────────────────────
 function pn(num) { return typeof num === 'number' ? +num.toFixed(2) : num; } // pretty number
+
+function awardRoundBonuses(players, getValue, bonuses) {
+  const places = [...new Set(players.map(getValue).filter(value => value > 0))]
+    .sort((a, b) => b - a)
+    .slice(0, 2);
+  const awards = new Map(players.map(player => [player.id, 0]));
+
+  // Every player tied at a place receives that place's bonus.
+  places.forEach((value, place) => {
+    players.filter(player => getValue(player) === value).forEach(player => {
+      awards.set(player.id, awards.get(player.id) + bonuses[place]);
+    });
+  });
+  return awards;
+}
 
 function processRound(state, humanAllocation) {
   const gs = deepClone(state);
@@ -952,16 +987,37 @@ function processRound(state, humanAllocation) {
   };
 
   // Phase 7: VP
+  const roundEconBonus = currentBalance.BONUS_MODE === 'round'
+    ? awardRoundBonuses(
+      gs.players,
+      player => allAllocations.find(allocation => allocation.playerId === player.id)?.economy ?? 0,
+      currentBalance.ECONOMIC_LEADERSHIP_VP_ROUND,
+    )
+    : new Map(gs.players.map(player => [player.id, 0]));
+  const roundMilBonus = currentBalance.BONUS_MODE === 'round'
+    ? awardRoundBonuses(
+      gs.players,
+      player => player.military,
+      currentBalance.MILITARY_SUPREMACY_VP_ROUND,
+    )
+    : new Map(gs.players.map(player => [player.id, 0]));
   gs.players.forEach(p => {
     const vp = getVpPerRound(p.lifestyleLevel);
     p.totalVP += vp;
     p.lifestyleVP = (p.lifestyleVP || 0) + vp;
+    const econBonusVP = roundEconBonus.get(p.id) || 0;
+    const milBonusVP = roundMilBonus.get(p.id) || 0;
+    p.econBonusVP = (p.econBonusVP || 0) + econBonusVP;
+    p.milBonusVP = (p.milBonusVP || 0) + milBonusVP;
+    p.totalVP += econBonusVP + milBonusVP;
   });
 
   log.phases.vp = gs.players.map(p => ({
     id: p.id, name: p.name,
     lifestyleLevel: p.lifestyleLevel,
     vpThisRound: getVpPerRound(p.lifestyleLevel),
+    econBonusVPThisRound: roundEconBonus.get(p.id) || 0,
+    milBonusVPThisRound: roundMilBonus.get(p.id) || 0,
     totalVP: p.totalVP,
   }));
 
@@ -971,6 +1027,8 @@ function processRound(state, humanAllocation) {
     military: pn(p.military),
     lifestyleLevel: p.lifestyleLevel,
     totalVP: p.totalVP,
+    econBonusVP: p.econBonusVP || 0,
+    milBonusVP: p.milBonusVP || 0,
     restructuringRoundsLeft: p.restructuringRoundsLeft,
     neverBankrupt: p.neverBankrupt,
     totalEconomyContribution: p.totalEconomyContribution,
@@ -998,6 +1056,8 @@ function processRound(state, humanAllocation) {
       military: p.military,
       lifestyleLevel: p.lifestyleLevel,
       totalVP: p.totalVP,
+      econBonusVP: p.econBonusVP || 0,
+      milBonusVP: p.milBonusVP || 0,
       restructuringRoundsLeft: p.restructuringRoundsLeft,
     })),
   });
@@ -1022,6 +1082,8 @@ function computeFinalVP(players) {
       id: p.id, name: p.name,
       lifestyleVP, reserveVP, survivalBonus,
       econLeadershipVP: 0, milSupremacyVP: 0, contributionVP: 0,
+      econBonusVP: p.econBonusVP || 0,
+      milBonusVP: p.milBonusVP || 0,
       totalEconomyContribution: p.totalEconomyContribution,
       military: p.military,
     };
@@ -1033,19 +1095,21 @@ function computeFinalVP(players) {
     );
   });
 
-  // Economic leadership
-  const byEcon = [...result].sort((a, b) => b.totalEconomyContribution - a.totalEconomyContribution);
-  if (byEcon[0]) byEcon[0].econLeadershipVP = ECONOMIC_LEADERSHIP_VP[0];
-  if (byEcon[1]) byEcon[1].econLeadershipVP = ECONOMIC_LEADERSHIP_VP[1];
+  if (currentBalance.BONUS_MODE === 'end') {
+    // Economic leadership
+    const byEcon = [...result].sort((a, b) => b.totalEconomyContribution - a.totalEconomyContribution);
+    if (byEcon[0]) byEcon[0].econLeadershipVP = ECONOMIC_LEADERSHIP_VP[0];
+    if (byEcon[1]) byEcon[1].econLeadershipVP = ECONOMIC_LEADERSHIP_VP[1];
 
-  // Military supremacy
-  const byMil = [...result].sort((a, b) => b.military - a.military);
-  if (byMil[0]) byMil[0].milSupremacyVP = MILITARY_SUPREMACY_VP[0];
-  if (byMil[1]) byMil[1].milSupremacyVP = MILITARY_SUPREMACY_VP[1];
+    // Military supremacy
+    const byMil = [...result].sort((a, b) => b.military - a.military);
+    if (byMil[0]) byMil[0].milSupremacyVP = MILITARY_SUPREMACY_VP[0];
+    if (byMil[1]) byMil[1].milSupremacyVP = MILITARY_SUPREMACY_VP[1];
+  }
 
   result.forEach(r => {
     r.totalVP = r.lifestyleVP + r.reserveVP + r.survivalBonus + r.econLeadershipVP
-      + r.milSupremacyVP + r.contributionVP;
+      + r.milSupremacyVP + r.contributionVP + r.econBonusVP + r.milBonusVP;
   });
 
   return result.sort((a, b) => b.totalVP - a.totalVP);

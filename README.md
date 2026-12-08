@@ -38,3 +38,9 @@ npm run export -- results/sweep_pool_equal_share.csv
 ```
 
 Eksportai įrašomi į `kursinis/lenteles` ir `kursinis/paveikslai`. Jei šlavimo faile yra keli skaitiniai parametrai, nurodykite diagramos horizontalios ašies stulpelį naudodami `--x stulpelis`. Jei faile yra `p0Policy`, kiekvienai jo reikšmei sukuriamas atskiras lentelės ir diagramos failas.
+
+## Balanso premijos
+
+`BONUS_MODE` nustato, kada skiriamos ekonomikos ir kariuomenės premijos. Reikšmė `end` palieka ankstesnį elgesį ir premijas skiria žaidimo pabaigoje. Reikšmė `round` jas skiria kiekvieno turo VP etape. Ekonomikos premija priklauso nuo šio turo įnašo, o kariuomenės premija nuo kariuomenės dydžio po mūšių. Nulinė reikšmė premijos negauna. Jei keli žaidėjai užima tą pačią vietą, visi gauna tos vietos premiją.
+
+`ECONOMIC_LEADERSHIP_VP_ROUND` ir `MILITARY_SUPREMACY_VP_ROUND` nustato pirmos ir antros vietos premijas. `v3` naudoja `round` režimą su ekonomikos premijomis `[4, 2]` ir kariuomenės premijomis `[5, 1]`. Turo premijų sumos matomos galutinėje lentelėje ir simuliatoriaus CSV faile.

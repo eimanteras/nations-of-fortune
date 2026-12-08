@@ -8,7 +8,7 @@ import {
   AGENT_PROFILES, BASE_INCOME, BANKRUPTCY_EFFICIENCY_PENALTY,
   OPTIMAL_INVESTMENT_HIGH, OPTIMAL_INVESTMENT_LOW, SENTIMENT_COLORS,
   SURVIVAL_TAX, TOTAL_ROUNDS, computeFinalVP, createInitialState, deepClone,
-  getArchetype, getDowngradeRefund, getMaintenanceCost, getPlayerColor,
+  getArchetype, getBalance, getDowngradeRefund, getMaintenanceCost, getPlayerColor,
   getUpgradeCost, getVpPerRound, processRound,
 } from './gameLogic.js';
 
@@ -416,6 +416,8 @@ function EndGameScreen({ gameState, onRestart }) {
                   <th className="text-right pb-2">Survival</th>
                   <th className="text-right pb-2">Econ Lead</th>
                   <th className="text-right pb-2">Military</th>
+                  <th className="text-right pb-2">Round Econ VP</th>
+                  <th className="text-right pb-2">Round Military VP</th>
                   <th className="text-right pb-2">Contribution VP</th>
                   <th className="text-right pb-2 font-bold text-white">Total</th>
                 </tr>
@@ -438,6 +440,8 @@ function EndGameScreen({ gameState, onRestart }) {
                       <td className="py-2 text-right text-green-400">{p.survivalBonus}</td>
                       <td className="py-2 text-right text-blue-400">{p.econLeadershipVP}</td>
                       <td className="py-2 text-right text-orange-400">{p.milSupremacyVP}</td>
+                      <td className="py-2 text-right text-blue-300">{p.econBonusVP}</td>
+                      <td className="py-2 text-right text-orange-300">{p.milBonusVP}</td>
                       <td className="py-2 text-right text-cyan-400">{p.contributionVP}</td>
                       <td className="py-2 text-right font-bold text-white">{p.totalVP}</td>
                     </tr>
@@ -992,6 +996,8 @@ function DebugPanel({ gameState }) {
 function ResolutionScreen({ gameState, roundResult, onNext }) {
   const lastRound = gameState.history[gameState.history.length - 1];
   const log = gameState.debugLogs?.[gameState.debugLogs.length - 1];
+  const roundVP = log?.phases?.vp ?? [];
+  const isRoundBonusMode = getBalance().BONUS_MODE === 'round';
   const econ = log?.phases?.economy;
 
   // Compute per-player net economy flow: contributed X, received Y
@@ -1033,6 +1039,30 @@ function ResolutionScreen({ gameState, roundResult, onNext }) {
                 {evt}
               </div>
             ))}
+          </div>
+        )}
+
+        {isRoundBonusMode && (
+          <div className="bg-slate-800 border border-slate-700 rounded-xl p-4 mb-4">
+            <p className="text-slate-400 text-xs uppercase tracking-widest mb-2">Round bonuses</p>
+            <div className="space-y-1 text-sm">
+              {roundVP.some(player => player.econBonusVPThisRound > 0) && (
+                <p className="text-blue-300">
+                  Economy: {roundVP.filter(player => player.econBonusVPThisRound > 0)
+                    .map(player => `${player.id === 0 ? gameState.players[0].nationName : player.name} +${player.econBonusVPThisRound} VP`).join(', ')}
+                </p>
+              )}
+              {roundVP.some(player => player.milBonusVPThisRound > 0) && (
+                <p className="text-orange-300">
+                  Military: {roundVP.filter(player => player.milBonusVPThisRound > 0)
+                    .map(player => `${player.id === 0 ? gameState.players[0].nationName : player.name} +${player.milBonusVPThisRound} VP`).join(', ')}
+                </p>
+              )}
+              {!roundVP.some(player => player.econBonusVPThisRound > 0
+                || player.milBonusVPThisRound > 0) && (
+                <p className="text-slate-500">No players earned a bonus this round.</p>
+              )}
+            </div>
           </div>
         )}
 
