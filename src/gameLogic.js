@@ -2,38 +2,63 @@ let random = Math.random;
 function setRandom(fn) { random = fn; }
 
 // ─── Constants ─────────────────────────────────────────────────────────────
-const GROUP_SIZE = 5;
+const BALANCE_PRESETS = {
+  original: {
+    GROUP_SIZE: 5,
+    POOL_EQUAL_SHARE: 1.0,
+    ECONOMIC_LEADERSHIP_VP: [20, 10],
+    MILITARY_SUPREMACY_VP: [20, 10],
+    SURVIVAL_BONUS_VP: 10,
+    LIFESTYLE_LEVELS: [
+      { level: 0, upgradeCost: 0, maintenance: 0, vpPerRound: 0 },
+      { level: 1, upgradeCost: 2, maintenance: 1, vpPerRound: 3 },
+      { level: 2, upgradeCost: 3, maintenance: 2, vpPerRound: 6 },
+      { level: 3, upgradeCost: 4, maintenance: 3, vpPerRound: 9 },
+      { level: 4, upgradeCost: 5, maintenance: 5, vpPerRound: 12 },
+      { level: 5, upgradeCost: 7, maintenance: 7, vpPerRound: 15 },
+    ],
+    OPTIMAL_INVESTMENT_LOW: 15,
+    OPTIMAL_INVESTMENT_HIGH: 25,
+    PLUNDER_DESTRUCTION: 0.30,
+    MILITARY_DECAY_RATE: 0.25,
+    AI_PROFILE_MAX_LIFESTYLE: {
+      hawk: 2,
+      spender: 5,
+      banker: 1,
+      builder: 3,
+    },
+  },
+};
+BALANCE_PRESETS.v1 = {
+  ...deepClone(BALANCE_PRESETS.original),
+  POOL_EQUAL_SHARE: 1.0,
+};
+const ACTIVE_PRESET = 'v1';
+let currentBalance = deepClone(BALANCE_PRESETS[ACTIVE_PRESET]);
+let GROUP_SIZE = currentBalance.GROUP_SIZE;
 const TOTAL_ROUNDS = 22;
 const BASE_INCOME = 10;
 const SURVIVAL_TAX = 3;
-const OPTIMAL_INVESTMENT_LOW = 15;
-const OPTIMAL_INVESTMENT_HIGH = 25;
+let OPTIMAL_INVESTMENT_LOW = currentBalance.OPTIMAL_INVESTMENT_LOW;
+let OPTIMAL_INVESTMENT_HIGH = currentBalance.OPTIMAL_INVESTMENT_HIGH;
 const MULTIPLIER_START = 2.5;
 const MULTIPLIER_FLOOR = 1.0;
 const MULTIPLIER_STABLE_CAP = 3.0;
-const MILITARY_DECAY_RATE = 0.25;
-const PLUNDER_DESTRUCTION = 0.30;
+let MILITARY_DECAY_RATE = currentBalance.MILITARY_DECAY_RATE;
+let PLUNDER_DESTRUCTION = currentBalance.PLUNDER_DESTRUCTION;
 const BANKRUPTCY_BAILOUT = 5;
 const BANKRUPTCY_LIFESTYLE_PENALTY = 0.50;
 const BANKRUPTCY_MILITARY_PENALTY = 0.50;
 const BANKRUPTCY_EFFICIENCY_PENALTY = 0.75;
 const BANKRUPTCY_PENALTY_DURATION = 3;
 const LIFESTYLE_VP_MULTIPLIER = 3;
-const SURVIVAL_BONUS_VP = 10;
-const ECONOMIC_LEADERSHIP_VP = [20, 10];
-const MILITARY_SUPREMACY_VP = [20, 10];
+let SURVIVAL_BONUS_VP = currentBalance.SURVIVAL_BONUS_VP;
+let ECONOMIC_LEADERSHIP_VP = currentBalance.ECONOMIC_LEADERSHIP_VP;
+let MILITARY_SUPREMACY_VP = currentBalance.MILITARY_SUPREMACY_VP;
 const TIMER_DURATION = 45;
+let LIFESTYLE_LEVELS = currentBalance.LIFESTYLE_LEVELS;
 
 // ─── Lifestyle Data ─────────────────────────────────────────────────────────
-const LIFESTYLE_LEVELS = [
-  { level: 0, upgradeCost: 0, maintenance: 0, vpPerRound: 0 },
-  { level: 1, upgradeCost: 2, maintenance: 1, vpPerRound: 3 },
-  { level: 2, upgradeCost: 3, maintenance: 2, vpPerRound: 6 },
-  { level: 3, upgradeCost: 4, maintenance: 3, vpPerRound: 9 },
-  { level: 4, upgradeCost: 5, maintenance: 5, vpPerRound: 12 },
-  { level: 5, upgradeCost: 7, maintenance: 7, vpPerRound: 15 },
-];
-
 function getUpgradeCost(level) {
   if (level < 0 || level > 5) return Infinity;
   return LIFESTYLE_LEVELS[level].upgradeCost;
@@ -48,6 +73,100 @@ function getDowngradeRefund(currentLevel, targetLevel) {
 }
 function getVpPerRound(level) {
   return LIFESTYLE_LEVELS[level]?.vpPerRound ?? 0;
+}
+
+function getBalance() {
+  return deepClone(currentBalance);
+}
+
+function setBalance(presetNameOrObject) {
+  const nextBalance = typeof presetNameOrObject === 'string'
+    ? BALANCE_PRESETS[presetNameOrObject]
+    : presetNameOrObject;
+  if (!nextBalance || typeof nextBalance !== 'object') {
+    throw new Error(`Unknown balance preset: ${presetNameOrObject}`);
+  }
+  const requiredKeys = Object.keys(BALANCE_PRESETS.original);
+  if (requiredKeys.some(key => !Object.prototype.hasOwnProperty.call(nextBalance, key))) {
+    throw new Error('Balance object must include every balance setting');
+  }
+  if (Object.keys(nextBalance).some(key => !requiredKeys.includes(key))) {
+    throw new Error('Balance object contains an unknown setting');
+  }
+  if (!Number.isFinite(nextBalance.POOL_EQUAL_SHARE)
+      || nextBalance.POOL_EQUAL_SHARE < 0
+      || nextBalance.POOL_EQUAL_SHARE > 1) {
+    throw new Error('POOL_EQUAL_SHARE must be a number from 0 to 1');
+  }
+  const numericKeys = [
+    'OPTIMAL_INVESTMENT_LOW',
+    'OPTIMAL_INVESTMENT_HIGH',
+    'PLUNDER_DESTRUCTION',
+    'MILITARY_DECAY_RATE',
+    'SURVIVAL_BONUS_VP',
+  ];
+  if (!Number.isInteger(nextBalance.GROUP_SIZE) || nextBalance.GROUP_SIZE < 1
+      || numericKeys.some(key => !Number.isFinite(nextBalance[key]))
+      || nextBalance.OPTIMAL_INVESTMENT_LOW < 0
+      || nextBalance.OPTIMAL_INVESTMENT_HIGH < nextBalance.OPTIMAL_INVESTMENT_LOW
+      || nextBalance.PLUNDER_DESTRUCTION < 0
+      || nextBalance.PLUNDER_DESTRUCTION >= 1
+      || nextBalance.MILITARY_DECAY_RATE < 0
+      || nextBalance.MILITARY_DECAY_RATE > 1
+      || nextBalance.SURVIVAL_BONUS_VP < 0) {
+    throw new Error('Balance settings must contain valid numeric values');
+  }
+  for (const key of ['ECONOMIC_LEADERSHIP_VP', 'MILITARY_SUPREMACY_VP']) {
+    if (!Array.isArray(nextBalance[key]) || nextBalance[key].length !== 2
+        || nextBalance[key].some(value => !Number.isFinite(value))) {
+      throw new Error(`${key} must contain two numeric values`);
+    }
+  }
+  const profileIds = Object.keys(BALANCE_PRESETS.original.AI_PROFILE_MAX_LIFESTYLE);
+  if (!nextBalance.AI_PROFILE_MAX_LIFESTYLE
+      || profileIds.some(profileId => (
+        !Number.isInteger(nextBalance.AI_PROFILE_MAX_LIFESTYLE[profileId])
+        || nextBalance.AI_PROFILE_MAX_LIFESTYLE[profileId] < 0
+        || nextBalance.AI_PROFILE_MAX_LIFESTYLE[profileId] > 5
+      ))
+      || Object.keys(nextBalance.AI_PROFILE_MAX_LIFESTYLE).some(profileId => !profileIds.includes(profileId))) {
+    throw new Error('AI_PROFILE_MAX_LIFESTYLE must contain an integer for each AI profile');
+  }
+  if (!Array.isArray(nextBalance.LIFESTYLE_LEVELS)
+      || nextBalance.LIFESTYLE_LEVELS.length !== 6
+      || nextBalance.LIFESTYLE_LEVELS.some(level => (
+        !level
+        || !Number.isInteger(level.level)
+        || !Number.isFinite(level.upgradeCost)
+        || !Number.isFinite(level.maintenance)
+        || !Number.isFinite(level.vpPerRound)
+      ))) {
+    throw new Error('LIFESTYLE_LEVELS must contain six complete numeric entries');
+  }
+
+  currentBalance = deepClone(nextBalance);
+  GROUP_SIZE = currentBalance.GROUP_SIZE;
+  OPTIMAL_INVESTMENT_LOW = currentBalance.OPTIMAL_INVESTMENT_LOW;
+  OPTIMAL_INVESTMENT_HIGH = currentBalance.OPTIMAL_INVESTMENT_HIGH;
+  MILITARY_DECAY_RATE = currentBalance.MILITARY_DECAY_RATE;
+  PLUNDER_DESTRUCTION = currentBalance.PLUNDER_DESTRUCTION;
+  SURVIVAL_BONUS_VP = currentBalance.SURVIVAL_BONUS_VP;
+  ECONOMIC_LEADERSHIP_VP = currentBalance.ECONOMIC_LEADERSHIP_VP;
+  MILITARY_SUPREMACY_VP = currentBalance.MILITARY_SUPREMACY_VP;
+  LIFESTYLE_LEVELS = currentBalance.LIFESTYLE_LEVELS;
+  for (const [profileId, maxLifestyle] of Object.entries(currentBalance.AI_PROFILE_MAX_LIFESTYLE)) {
+    AGENT_PROFILES[profileId].maxLifestyle = maxLifestyle;
+  }
+  return getBalance();
+}
+
+function getPlayerPoolReturn(poolReturn, poolTotal, contribution) {
+  if (poolTotal === 0) return 0;
+  const equalReturn = poolReturn * currentBalance.POOL_EQUAL_SHARE / GROUP_SIZE;
+  const proportionalReturn = poolReturn * (1 - currentBalance.POOL_EQUAL_SHARE)
+    * (contribution / poolTotal);
+  // Return = poolReturn * (equalShare / players + (1 - equalShare) * contribution share).
+  return equalReturn + proportionalReturn;
 }
 
 // ─── Sentiment ──────────────────────────────────────────────────────────────
@@ -143,7 +262,7 @@ const AGENT_PROFILES = {
     id: 'hawk', name: 'Ironhold', color: '#DC2626',
     description: 'A nation that values strength above all',
     economyBase: 0.15, militaryBase: 0.50, lifestyleBase: 0.10,
-    maxLifestyle: 2, minLifestyle: 0,
+    maxLifestyle: currentBalance.AI_PROFILE_MAX_LIFESTYLE.hawk, minLifestyle: 0,
     bustEconomyShift: -0.05, bustMilitaryShift: 0.10, bustLifestyleShift: -0.05,
     boomLifestyleShift: 0.05, overheatEconomyShift: -0.05, overheatMilitaryShift: 0.0,
     attackWillingness: 0.80,
@@ -156,7 +275,7 @@ const AGENT_PROFILES = {
     id: 'spender', name: 'Aurelia', color: '#EAB308',
     description: 'A nation that believes in living well',
     economyBase: 0.30, militaryBase: 0.05, lifestyleBase: 0.40,
-    maxLifestyle: 5, minLifestyle: 1,
+    maxLifestyle: currentBalance.AI_PROFILE_MAX_LIFESTYLE.spender, minLifestyle: 1,
     bustEconomyShift: -0.10, bustMilitaryShift: 0.0, bustLifestyleShift: -0.15,
     boomLifestyleShift: 0.10, overheatEconomyShift: 0.0, overheatMilitaryShift: 0.0,
     attackWillingness: 0.0,
@@ -169,7 +288,7 @@ const AGENT_PROFILES = {
     id: 'banker', name: 'Valdris', color: '#9CA3AF',
     description: 'A nation that prizes stability and prudence',
     economyBase: 0.35, militaryBase: 0.10, lifestyleBase: 0.05,
-    maxLifestyle: 1, minLifestyle: 0,
+    maxLifestyle: currentBalance.AI_PROFILE_MAX_LIFESTYLE.banker, minLifestyle: 0,
     bustEconomyShift: 0.05, bustMilitaryShift: 0.0, bustLifestyleShift: -0.05,
     boomEconomyShift: 0.05, overheatEconomyShift: -0.10, overheatMilitaryShift: 0.0,
     attackWillingness: 0.0,
@@ -182,7 +301,7 @@ const AGENT_PROFILES = {
     id: 'builder', name: 'Verdania', color: '#22C55E',
     description: 'A nation that invests in shared prosperity',
     economyBase: 0.55, militaryBase: 0.0, lifestyleBase: 0.15,
-    maxLifestyle: 3, minLifestyle: 1,
+    maxLifestyle: currentBalance.AI_PROFILE_MAX_LIFESTYLE.builder, minLifestyle: 1,
     bustEconomyShift: 0.15, bustMilitaryShift: 0.0, bustLifestyleShift: -0.10,
     boomEconomyShift: 0.0, overheatEconomyShift: -0.25, overheatMilitaryShift: 0.05,
     attackWillingness: 0.0,
@@ -654,13 +773,17 @@ function processRound(state, humanAllocation) {
   const perPlayerReturn = poolReturn / GROUP_SIZE;
   const multBefore = gs.multiplier;
   const instBefore = gs.instability;
+  const playerReturns = new Map();
 
   gs.players.forEach(p => {
     const alloc = allAllocations.find(a => a.playerId === p.id);
-    if (alloc) p.totalEconomyContribution += alloc.economy;
+    const contribution = alloc?.economy ?? 0;
+    if (alloc) p.totalEconomyContribution += contribution;
+    const playerReturn = getPlayerPoolReturn(poolReturn, poolTotal, contribution);
+    playerReturns.set(p.id, playerReturn);
     const ret = p.restructuringRoundsLeft > 0
-      ? perPlayerReturn * BANKRUPTCY_EFFICIENCY_PENALTY
-      : perPlayerReturn;
+      ? playerReturn * BANKRUPTCY_EFFICIENCY_PENALTY
+      : playerReturn;
     p.balance += ret;
   });
 
@@ -692,7 +815,9 @@ function processRound(state, humanAllocation) {
     returns: gs.players.map(p => ({
       id: p.id, name: p.name,
       inRestructuring: p.restructuringRoundsLeft > 0,
-      returned: pn(p.restructuringRoundsLeft > 0 ? perPlayerReturn * BANKRUPTCY_EFFICIENCY_PENALTY : perPlayerReturn),
+      returned: pn(playerReturns.get(p.id) * (p.restructuringRoundsLeft > 0
+        ? BANKRUPTCY_EFFICIENCY_PENALTY
+        : 1)),
       balanceAfter: pn(p.balance),
     })),
   };
@@ -849,9 +974,10 @@ function computeFinalVP(players, history) {
 
 
 export {
-  AGENT_PROFILES, BASE_INCOME, BANKRUPTCY_EFFICIENCY_PENALTY,
+  ACTIVE_PRESET, AGENT_PROFILES, BALANCE_PRESETS, BASE_INCOME, BANKRUPTCY_EFFICIENCY_PENALTY,
   OPTIMAL_INVESTMENT_HIGH, OPTIMAL_INVESTMENT_LOW, SENTIMENT_COLORS,
   SURVIVAL_TAX, TOTAL_ROUNDS, computeFinalVP, createInitialState, deepClone,
-  getArchetype, getDowngradeRefund, getMaintenanceCost, getPlayerColor,
+  getArchetype, getBalance, getDowngradeRefund, getMaintenanceCost, getPlayerColor,
   getUpgradeCost, getVpPerRound, processRound, setRandom,
+  setBalance,
 };

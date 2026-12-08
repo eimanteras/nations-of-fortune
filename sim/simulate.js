@@ -3,14 +3,17 @@ import process from 'node:process';
 import path from 'node:path';
 import {
   BASE_INCOME,
+  BALANCE_PRESETS,
   SURVIVAL_TAX,
   TOTAL_ROUNDS,
   computeFinalVP,
   createInitialState,
+  getBalance,
   getMaintenanceCost,
   getUpgradeCost,
   processRound,
   setRandom,
+  setBalance,
 } from '../src/gameLogic.js';
 
 const STRATEGIES = ['spender', 'builder', 'freerider', 'hawk', 'banker'];
@@ -30,7 +33,9 @@ const CSV_COLUMNS = [
   'milSupremacyVP',
   'bankruptcyCount',
   'attackCount',
+  'timesAttacked',
   'totalPlunder',
+  'totalPlunderLost',
   'totalEconomyContribution',
   'finalBalance',
   'finalMilitary',
@@ -40,10 +45,18 @@ const CSV_COLUMNS = [
 ];
 
 function parseArguments(args) {
-  const options = { games: 1000, seed: 42, label: 'baseline', out: null, p0: 'freerider' };
+  const options = {
+    games: 1000,
+    seed: 42,
+    label: 'baseline',
+    out: null,
+    p0: 'freerider',
+    preset: 'original',
+    sets: [],
+  };
   for (let i = 0; i < args.length; i++) {
     const option = args[i];
-    if (!['--games', '--seed', '--label', '--out', '--p0'].includes(option)) {
+    if (!['--games', '--seed', '--label', '--out', '--p0', '--preset', '--set'].includes(option)) {
       throw new Error(`Unknown option: ${option}`);
     }
 
@@ -67,6 +80,13 @@ function parseArguments(args) {
       options.label = value;
     } else if (option === '--out') {
       options.out = value;
+    } else if (option === '--preset') {
+      options.preset = value;
+      if (!Object.prototype.hasOwnProperty.call(BALANCE_PRESETS, value)) {
+        throw new Error(`--preset must be one of: ${Object.keys(BALANCE_PRESETS).join(', ')}`);
+      }
+    } else if (option === '--set') {
+      options.sets.push(value);
     } else {
       if (!PLAYER_ZERO_STRATEGIES.includes(value)) {
         throw new Error(`--p0 must be one of: ${PLAYER_ZERO_STRATEGIES.join(', ')}`);
@@ -160,9 +180,12 @@ function simulateGame(gameIndex, baseSeed, playerZeroStrategy) {
   const playersById = new Map(state.players.map(player => [player.id, player]));
   const combatByPlayerId = new Map(state.players.map(player => [player.id, {
     attackCount: 0,
+    timesAttacked: 0,
     totalPlunder: 0,
+    totalPlunderLost: 0,
   }]));
   const playerIdByName = new Map(state.players.map(player => [player.name, player.id]));
+  const plunderDestruction = getBalance().PLUNDER_DESTRUCTION;
   for (const log of state.debugLogs) {
     for (const attack of log.phases.military.attacks) {
       const attackerId = playerIdByName.get(attack.attacker);
@@ -170,6 +193,14 @@ function simulateGame(gameIndex, baseSeed, playerZeroStrategy) {
       const combat = combatByPlayerId.get(attackerId);
       combat.attackCount++;
       combat.totalPlunder += attack.plunder;
+      const defenderId = playerIdByName.get(attack.defender);
+      if (defenderId !== undefined) {
+        const defenderCombat = combatByPlayerId.get(defenderId);
+        defenderCombat.timesAttacked++;
+        if (attack.plunder > 0) {
+          defenderCombat.totalPlunderLost += attack.plunder / (1 - plunderDestruction);
+        }
+      }
     }
   }
 
@@ -187,6 +218,33 @@ function simulateGame(gameIndex, baseSeed, playerZeroStrategy) {
 
 async function main() {
   const options = parseArguments(process.argv.slice(2));
+  let balance = setBalance(options.preset);
+  for (const assignment of options.sets) {
+    const separator = assignment.indexOf('=');
+    if (separator <= 0 || separator === assignment.length - 1) {
+      throw new Error('--set must use KEY=VALUE format');
+    }
+    const key = assignment.slice(0, separator);
+    const rawValue = assignment.slice(separator + 1);
+    if (!Object.prototype.hasOwnProperty.call(balance, key)) {
+      throw new Error(`Unknown balance setting: ${key}`);
+    }
+    let value;
+    try {
+      value = JSON.parse(rawValue);
+    } catch {
+      value = rawValue;
+    }
+    balance[key] = value;
+  }
+  if (options.sets.length > 0) balance = setBalance(balance);
+  const paramsPath = path.resolve('results', `${options.label}.params.json`);
+  await mkdir(path.dirname(paramsPath), { recursive: true });
+  await writeFile(paramsPath, `${JSON.stringify(balance, null, 2)}\n`, 'utf8');
+  console.log('Balance values:');
+  console.log(JSON.stringify(balance, null, 2));
+  console.log(`Balance values written to ${paramsPath}`);
+
   const strategies = options.p0 === 'freerider_lifestyle'
     ? [...STRATEGIES.slice(0, 2), 'freerider_lifestyle', ...STRATEGIES.slice(3)]
     : STRATEGIES;
@@ -235,7 +293,9 @@ async function main() {
         milSupremacyVP: score.milSupremacyVP,
         bankruptcyCount: player.bankruptcyCount,
         attackCount: combat.attackCount,
+        timesAttacked: combat.timesAttacked,
         totalPlunder: combat.totalPlunder.toFixed(2),
+        totalPlunderLost: combat.totalPlunderLost.toFixed(2),
         totalEconomyContribution: score.totalEconomyContribution,
         finalBalance: player.balance,
         finalMilitary: score.military,
