@@ -14,3 +14,27 @@ The React Compiler is not enabled on this template because of its impact on dev 
 ## Expanding the ESLint configuration
 
 If you are developing a production application, we recommend using TypeScript with type-aware lint rules enabled. Check out the [TS template](https://github.com/vitejs/vite/tree/main/packages/create-vite/template-react-ts) for information on how to integrate TypeScript and [`typescript-eslint`](https://typescript-eslint.io) in your project.
+
+## Eksperimentų žurnalas ir eksportas
+
+Kiekvienas sėkmingas simuliatoriaus paleidimas prideda eilutę į `results/zurnalas.csv`. Šlavimo bandymai įrašo eilutę kiekvienam parametrų rinkiniui.
+
+PDF diagramoms įdiekite Python biblioteką:
+
+```sh
+python -m pip install matplotlib
+```
+
+Vieno bandymo lentelę sukurkite taip:
+
+```sh
+npm run export -- results/bandymas.csv
+```
+
+Šlavimo lentelės ir diagramos sukuriamos taip:
+
+```sh
+npm run export -- results/sweep_pool_equal_share.csv
+```
+
+Eksportai įrašomi į `kursinis/lenteles` ir `kursinis/paveikslai`. Jei šlavimo faile yra keli skaitiniai parametrai, nurodykite diagramos horizontalios ašies stulpelį naudodami `--x stulpelis`. Jei faile yra `p0Policy`, kiekvienai jo reikšmei sukuriamas atskiras lentelės ir diagramos failas.

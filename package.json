@@ -10,7 +10,8 @@
     "preview": "vite preview",
     "sim": "node sim/simulate.js",
     "sweep": "node sim/sweep.js",
-    "sweep:attack-lifestyle": "node sim/sweep-attack-lifestyle.js"
+    "sweep:attack-lifestyle": "node sim/sweep-attack-lifestyle.js",
+    "export": "node sim/export.js"
   },
   "dependencies": {
     "lucide-react": "^0.577.0",

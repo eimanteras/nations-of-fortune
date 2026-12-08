@@ -1,4 +1,5 @@
-import { mkdir, writeFile } from 'node:fs/promises';
+import { appendFile, mkdir, readFile, writeFile } from 'node:fs/promises';
+import { spawnSync } from 'node:child_process';
 import process from 'node:process';
 import path from 'node:path';
 import {
@@ -44,6 +45,25 @@ const CSV_COLUMNS = [
   'isWinner',
   'crashes',
   'averagePoolTotal',
+];
+const EXPERIMENT_LOG_COLUMNS = [
+  'date',
+  'label',
+  'gitCommit',
+  'changedParams',
+  'preset',
+  'p0Policy',
+  'games',
+  'seed',
+  'winRateHawk',
+  'winRateSpender',
+  'winRateBanker',
+  'winRateBuilder',
+  'winRateP0',
+  'balanceScore',
+  'avgCrashes',
+  'avgBankruptcies',
+  'avgPoolTotal',
 ];
 
 function parseArguments(args) {
@@ -188,6 +208,83 @@ function csvValue(value) {
   return /[",\r\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
 }
 
+function getGitCommit() {
+  const commit = spawnSync('git', ['rev-parse', '--short', 'HEAD'], { encoding: 'utf8' });
+  if (commit.error) throw commit.error;
+  if (commit.status !== 0) throw new Error(`Could not read the current Git commit: ${commit.stderr}`);
+
+  const status = spawnSync('git', ['status', '--porcelain', '--untracked-files=all'], {
+    encoding: 'utf8',
+  });
+  if (status.error) throw status.error;
+  if (status.status !== 0) throw new Error(`Could not read Git status: ${status.stderr}`);
+  const hasCodeChanges = status.stdout.split(/\r?\n/).some(line => {
+    if (!line) return false;
+    const file = line.slice(3).split(' -> ').pop().replace(/\\/g, '/');
+    return /\.(?:[cm]?js|jsx|tsx?|py|css|html)$/i.test(file)
+      || ['package.json', 'package-lock.json'].includes(path.posix.basename(file));
+  });
+  return `${commit.stdout.trim()}${hasCodeChanges ? '-dirty' : ''}`;
+}
+
+function getChangedParams(balance) {
+  return Object.keys(BALANCE_PRESETS.original)
+    .filter(key => JSON.stringify(balance[key]) !== JSON.stringify(BALANCE_PRESETS.original[key]))
+    .map(key => `${key}=${JSON.stringify(balance[key])}`)
+    .join(';');
+}
+
+async function appendExperimentLog(options, balance, summary, gameMetrics) {
+  const logPath = path.resolve('results', 'zurnalas.csv');
+  await mkdir(path.dirname(logPath), { recursive: true });
+
+  let logExists = true;
+  let currentContents = '';
+  try {
+    currentContents = await readFile(logPath, 'utf8');
+  } catch (error) {
+    if (error.code !== 'ENOENT') throw error;
+    logExists = false;
+  }
+  const header = EXPERIMENT_LOG_COLUMNS.join(',');
+  if (logExists && currentContents && currentContents.trimEnd().split(/\r?\n/, 1)[0] !== header) {
+    throw new Error(`Experiment log has an unexpected header: ${logPath}`);
+  }
+
+  const rates = new Map([...summary].map(([strategy, stats]) => [
+    strategy,
+    stats.players ? (stats.wins / options.games) * 100 : 0,
+  ]));
+  const winRates = [...rates.values()];
+  const playerCount = [...summary.values()].reduce((total, stats) => total + stats.players, 0);
+  const totalBankruptcies = [...summary.values()].reduce((total, stats) => (
+    total + stats.bankruptcies
+  ), 0);
+  const row = {
+    date: new Date().toISOString(),
+    label: options.label,
+    gitCommit: getGitCommit(),
+    changedParams: getChangedParams(balance),
+    preset: options.preset,
+    p0Policy: options.p0 === 'cooperator_lifestyle'
+      ? `${options.p0}_${options.p0Contrib}`
+      : options.p0,
+    games: options.games,
+    seed: options.seed,
+    winRateHawk: rates.get('hawk') ?? '',
+    winRateSpender: rates.get('spender') ?? '',
+    winRateBanker: rates.get('banker') ?? '',
+    winRateBuilder: rates.get('builder') ?? '',
+    winRateP0: rates.get(playerZeroStrategyName(options)) ?? '',
+    balanceScore: winRates.length ? 100 - (Math.max(...winRates) - Math.min(...winRates)) : 0,
+    avgCrashes: gameMetrics.crashes / options.games,
+    avgBankruptcies: playerCount ? totalBankruptcies / playerCount : 0,
+    avgPoolTotal: gameMetrics.poolTotal / options.games,
+  };
+  const line = EXPERIMENT_LOG_COLUMNS.map(column => csvValue(row[column])).join(',');
+  await appendFile(logPath, `${logExists && currentContents ? '' : `${header}\n`}${line}\n`, 'utf8');
+}
+
 function simulateGame(gameIndex, baseSeed, options) {
   const seed = baseSeed + gameIndex;
   setRandom(mulberry32(seed));
@@ -312,9 +409,12 @@ async function main() {
   const rows = [CSV_COLUMNS.join(',')];
   let tiedGames = 0;
   let tiedWinnerCount = 0;
+  const gameMetrics = { crashes: 0, poolTotal: 0 };
 
   for (let gameIndex = 0; gameIndex < options.games; gameIndex++) {
     const result = simulateGame(gameIndex, options.seed, options);
+    gameMetrics.crashes += result.crashes;
+    gameMetrics.poolTotal += result.averagePoolTotal;
     if (result.winnerIds.size > 1) {
       tiedGames++;
       tiedWinnerCount += result.winnerIds.size;
@@ -366,6 +466,7 @@ async function main() {
   const outputPath = path.resolve(options.out);
   await mkdir(path.dirname(outputPath), { recursive: true });
   await writeFile(outputPath, `${rows.join('\n')}\n`, 'utf8');
+  await appendExperimentLog(options, balance, summary, gameMetrics);
 
   const summaryRows = strategies.map(strategy => {
     const stats = summary.get(strategy);
