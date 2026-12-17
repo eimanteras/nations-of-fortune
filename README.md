@@ -1,16 +1,19 @@
-# React + Vite
+﻿# Nations of Fortune: simulations
 
-This template provides a minimal setup to get React working in Vite with HMR and some ESLint rules.
+## Headless simulator
 
-Currently, two official plugins are available:
+Run seeded games and write one CSV row per player per game:
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
+```sh
+node scripts/simulate.js --games 1000 --seed 42 --p0 freerider_lifestyle --punisher --vp-per-contribution 0.2 --out results/example.csv
+```
 
-## React Compiler
+Supported player 0 strategies are `freerider`, `freerider_lifestyle`, and `cooperator`. `--punisher` enables the hawk target rule; `--vp-per-contribution` sets the contribution VP multiplier. Each run appends its command and parameters to `results/zurnalas.csv`.
 
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
+## Tests
 
-## Expanding the ESLint configuration
+Run the engine tests with:
 
-If you are developing a production application, we recommend using TypeScript with type-aware lint rules enabled. Check out the [TS template](https://github.com/vitejs/vite/tree/main/packages/create-vite/template-react-ts) for information on how to integrate TypeScript and [`typescript-eslint`](https://typescript-eslint.io) in your project.
+```sh
+node --test
+```
