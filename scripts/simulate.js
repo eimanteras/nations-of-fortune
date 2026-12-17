@@ -26,7 +26,7 @@ const csv = value => `"${String(value ?? '').replaceAll('"', '""')}"`;
 const headers = ['game','seed','punisherHawk','econPrizeFirst','econPrizeSecond','playerId','player','strategy_profile','finalVP','lifestyleVP','reserveVP','survivalBonusVP','econLeadershipVP','milSupremacyVP','won','totalContribution','finalMilitary','bankruptcies','plunderReceived','militaryLostAttacking'];
 const journalHeaders = ['date','command','games','seed','punisher','econPrize','vpRange','vpCV','filename'];
 
-export async function simulate(args = parseArgs(process.argv.slice(2))) {
+export async function simulate(args = parseArgs(process.argv.slice(2)), { writeOutput = true, recordJournal = true } = {}) {
   const config = { punisherHawk: args.punisher, econPrize: args.econPrize };
   const rows = [];
   const summaries = Array.from({ length: 5 }, () => ({ wins: 0, vp: 0, vpSquared: 0, contribution: 0 }));
@@ -55,17 +55,22 @@ export async function simulate(args = parseArgs(process.argv.slice(2))) {
     }
   }
   const output = path.resolve(args.out);
-  await mkdir(path.dirname(output), { recursive: true });
-  await writeFile(output, `${headers.join(',')}\n${rows.join('\n')}\n`);
-  await mkdir('results', { recursive: true });
+  if (writeOutput) {
+    await mkdir(path.dirname(output), { recursive: true });
+    await writeFile(output, `${headers.join(',')}\n${rows.join('\n')}\n`);
+  }
   const meanVPs = summaries.map(stats => stats.vp / args.games);
   const meanOfMeans = meanVPs.reduce((sum, value) => sum + value, 0) / meanVPs.length;
   const vpRange = Math.max(...meanVPs) - Math.min(...meanVPs);
   const vpCV = meanOfMeans === 0 ? 0 : Math.sqrt(meanVPs.reduce((sum, value) => sum + (value - meanOfMeans) ** 2, 0) / meanVPs.length) / meanOfMeans;
-  const journalPath = 'results/zurnalas.csv';
-  const { size } = await import('node:fs/promises').then(fs => fs.stat(journalPath).catch(() => ({ size: 0 })));
-  if (!size) await writeFile(journalPath, `${journalHeaders.join(',')}\n`);
-  await appendFile(journalPath, [new Date().toISOString(), `node scripts/simulate.js ${process.argv.slice(2).join(' ')}`, args.games, args.seed, config.punisherHawk, config.econPrize.join(','), vpRange, vpCV, path.basename(output)].map(csv).join(',') + '\n');
+  if (recordJournal) {
+    await mkdir('results', { recursive: true });
+    const journalPath = 'results/zurnalas.csv';
+    const { size } = await import('node:fs/promises').then(fs => fs.stat(journalPath).catch(() => ({ size: 0 })));
+    if (!size) await writeFile(journalPath, `${journalHeaders.join(',')}\n`);
+    const commandName = process.argv[1] ? path.relative(process.cwd(), process.argv[1]).replaceAll('\\', '/') : 'scripts/simulate.js';
+    await appendFile(journalPath, [new Date().toISOString(), `node ${commandName} ${process.argv.slice(2).join(' ')}`, args.games, args.seed, config.punisherHawk, config.econPrize.join(','), vpRange, vpCV, path.basename(output)].map(csv).join(',') + '\n');
+  }
   console.log(`Player summary (${args.games} game${args.games === 1 ? '' : 's'}):`);
   for (const [id, stats] of summaries.entries()) {
     const averageVP = stats.vp / args.games;
@@ -73,8 +78,9 @@ export async function simulate(args = parseArgs(process.argv.slice(2))) {
     console.log(`${id}: wins ${(stats.wins / args.games * 100).toFixed(1)}%, average VP ${averageVP.toFixed(2)}, VP SD ${vpStdDev.toFixed(2)}, average contribution ${(stats.contribution / args.games).toFixed(2)}`);
   }
   console.log(`Condition: vpRange ${vpRange.toFixed(2)}, vpCV ${vpCV.toFixed(4)}`);
-  console.log(`CSV: ${output}`);
-  return { rows, summaries, output };
+  if (writeOutput) console.log(`CSV: ${output}`);
+  const playerStats = summaries.map(stats => ({ winsPct: stats.wins / args.games * 100, averageVP: stats.vp / args.games, vpStdDev: Math.sqrt(Math.max(0, stats.vpSquared / args.games - (stats.vp / args.games) ** 2)), averageContribution: stats.contribution / args.games }));
+  return { rows, summaries, playerStats, vpRange, vpCV, output };
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href) {
