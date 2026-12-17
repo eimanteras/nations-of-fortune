@@ -1,4 +1,3 @@
-export const DEFAULT_CONFIG = { punisherHawk: false, vpPerContribution: 0 };
 export function createMulberry32(seed = 1) {
   let state = seed >>> 0;
   const rng = () => { state = (state + 0x6D2B79F5) >>> 0; let t = state; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
@@ -25,6 +24,7 @@ export const BANKRUPTCY_PENALTY_DURATION = 3;
 export const LIFESTYLE_VP_MULTIPLIER = 3;
 export const SURVIVAL_BONUS_VP = 10;
 export const ECONOMIC_LEADERSHIP_VP = [20, 10];
+export const DEFAULT_CONFIG = { punisherHawk: false, vpPerContribution: 0, econPrize: [...ECONOMIC_LEADERSHIP_VP] };
 export const MILITARY_SUPREMACY_VP = [20, 10];
 const TIMER_DURATION = 45;
 
@@ -823,8 +823,9 @@ export function computeFinalVP(players, history, config = DEFAULT_CONFIG) {
 
   // Economic leadership
   const byEcon = [...result].sort((a, b) => b.totalEconomyContribution - a.totalEconomyContribution);
-  if (byEcon[0]) byEcon[0].econLeadershipVP = ECONOMIC_LEADERSHIP_VP[0];
-  if (byEcon[1]) byEcon[1].econLeadershipVP = ECONOMIC_LEADERSHIP_VP[1];
+  const econPrize = config.econPrize ?? DEFAULT_CONFIG.econPrize;
+  if (byEcon[0]) byEcon[0].econLeadershipVP = econPrize[0];
+  if (byEcon[1]) byEcon[1].econLeadershipVP = econPrize[1];
 
   // Military supremacy
   const byMil = [...result].sort((a, b) => b.military - a.military);

@@ -2,11 +2,11 @@ import { appendFile, mkdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import process from 'node:process';
 import { pathToFileURL } from 'node:url';
-import { createInitialState, processRound, computeFinalVP, TOTAL_ROUNDS } from '../src/engine/gameLogic.js';
+import { createInitialState, processRound, computeFinalVP, TOTAL_ROUNDS, DEFAULT_CONFIG } from '../src/engine/gameLogic.js';
 import { STRATEGIES } from '../src/engine/strategies.js';
 
 function parseArgs(argv) {
-  const args = { games: 1, seed: 1, p0: 'freerider', punisher: false, vpPerContribution: 0, out: 'results/simulation.csv' };
+  const args = { games: 1, seed: 1, p0: 'freerider', punisher: false, econPrize: [...DEFAULT_CONFIG.econPrize], vpPerContribution: 0, out: 'results/simulation.csv' };
   for (let i = 0; i < argv.length; i++) {
     const arg = argv[i];
     if (arg === '--punisher') args.punisher = true;
@@ -25,10 +25,10 @@ function parseArgs(argv) {
 }
 
 const csv = value => `"${String(value ?? '').replaceAll('"', '""')}"`;
-const headers = ['game','seed','punisherHawk','vpPerContribution','playerId','player','strategy_profile','finalVP','lifestyleVP','reserveVP','survivalBonusVP','econLeadershipVP','milSupremacyVP','contributionBonusVP','won','totalContribution','finalMilitary','bankruptcies','plunderReceived','militaryLostAttacking'];
+const headers = ['game','seed','punisherHawk','econPrizeFirst','econPrizeSecond','vpPerContribution','playerId','player','strategy_profile','finalVP','lifestyleVP','reserveVP','survivalBonusVP','econLeadershipVP','milSupremacyVP','contributionBonusVP','won','totalContribution','finalMilitary','bankruptcies','plunderReceived','militaryLostAttacking'];
 
 export async function simulate(args = parseArgs(process.argv.slice(2))) {
-  const config = { punisherHawk: args.punisher, vpPerContribution: args.vpPerContribution };
+  const config = { punisherHawk: args.punisher, econPrize: args.econPrize, vpPerContribution: args.vpPerContribution };
   const rows = [];
   const summaries = Array.from({ length: 5 }, () => ({ wins: 0, vp: 0, contribution: 0 }));
   for (let game = 0; game < args.games; game++) {
@@ -51,7 +51,7 @@ export async function simulate(args = parseArgs(process.argv.slice(2))) {
       summaries[player.id].wins += player.id === winner ? 1 : 0;
       summaries[player.id].vp += result.totalVP;
       summaries[player.id].contribution += player.totalEconomyContribution;
-      rows.push([game + 1, seed, config.punisherHawk, config.vpPerContribution, player.id, player.name, strategy, result.totalVP, result.lifestyleVP, result.reserveVP, result.survivalBonus, result.econLeadershipVP, result.milSupremacyVP, result.contributionBonusVP, player.id === winner, player.totalEconomyContribution, player.military, player.bankruptcyCount, plunderReceived, militaryLostAttacking].map(csv).join(','));
+      rows.push([game + 1, seed, config.punisherHawk, config.econPrize[0], config.econPrize[1], config.vpPerContribution, player.id, player.name, strategy, result.totalVP, result.lifestyleVP, result.reserveVP, result.survivalBonus, result.econLeadershipVP, result.milSupremacyVP, result.contributionBonusVP, player.id === winner, player.totalEconomyContribution, player.military, player.bankruptcyCount, plunderReceived, militaryLostAttacking].map(csv).join(','));
     }
   }
   const output = path.resolve(args.out);

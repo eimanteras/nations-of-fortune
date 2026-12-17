@@ -1,4 +1,4 @@
-﻿import { strict as assert } from 'node:assert';
+import { strict as assert } from 'node:assert';
 import test from 'node:test';
 import { computeAgentDecision, computeFinalVP, createInitialState, processRound, DEFAULT_CONFIG, createMulberry32, BASE_INCOME, SURVIVAL_TAX, getMaintenanceCost } from './gameLogic.js';
 import { createInitialState as createMasterInitialState, processRound as processMasterRound, computeFinalVP as computeMasterFinalVP } from './referenceMaster.js';
@@ -75,3 +75,13 @@ test('strategies allocate from balance after this round income and deductions', 
   assert.equal(cooperative.economy, Math.floor(available / 2));
 });
 
+
+test('economic leadership prizes are configurable', () => {
+  const players = [
+    { id: 0, name: 'First', lifestyleVP: 0, balance: 0, neverBankrupt: false, totalEconomyContribution: 30, military: 0 },
+    { id: 1, name: 'Second', lifestyleVP: 0, balance: 0, neverBankrupt: false, totalEconomyContribution: 20, military: 0 },
+  ];
+  const results = computeFinalVP(players, [], { econPrize: [100, 50] });
+  assert.equal(results.find(player => player.id === 0).econLeadershipVP, 100);
+  assert.equal(results.find(player => player.id === 1).econLeadershipVP, 50);
+});
