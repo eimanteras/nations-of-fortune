@@ -2,7 +2,7 @@ import { strict as assert } from 'node:assert';
 import test from 'node:test';
 import { computeAgentDecision, computeFinalVP, createInitialState, processRound, DEFAULT_CONFIG, createMulberry32, BASE_INCOME, SURVIVAL_TAX, getMaintenanceCost } from './gameLogic.js';
 import { createInitialState as createMasterInitialState, processRound as processMasterRound, computeFinalVP as computeMasterFinalVP } from './referenceMaster.js';
-import { freerider, freerider_lifestyle, cooperator } from './strategies.js';
+import { freerider, freerider_lifestyle, cooperator, getAvailableResources } from './strategies.js';
 
 test('same seed produces identical game results', () => {
   const play = () => {
@@ -77,4 +77,15 @@ test('economic leadership prizes are configurable', () => {
   const results = computeFinalVP(players, [], { econPrize: [100, 50] });
   assert.equal(results.find(player => player.id === 0).econLeadershipVP, 100);
   assert.equal(results.find(player => player.id === 1).econLeadershipVP, 50);
+});
+
+test('strategies allocate nothing when post-income resources are non-positive', () => {
+  const player = { balance: 0, lifestyleLevel: 5 };
+  assert.equal(getAvailableResources(player), 0);
+  for (const strategy of [freerider, freerider_lifestyle, cooperator]) {
+    assert.deepEqual(strategy(player), { economy: 0, military: 0, lifestyle: 0, reserves: 0, attackTarget: null, lifestyleAction: 'maintain' });
+  }
+  player.balance = -1;
+  assert.ok(getAvailableResources(player) < 0);
+  for (const strategy of [freerider, freerider_lifestyle, cooperator]) assert.deepEqual(strategy(player).reserves, 0);
 });
