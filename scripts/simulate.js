@@ -6,29 +6,27 @@ import { createInitialState, processRound, computeFinalVP, TOTAL_ROUNDS, DEFAULT
 import { STRATEGIES } from '../src/engine/strategies.js';
 
 function parseArgs(argv) {
-  const args = { games: 1, seed: 1, p0: 'freerider', punisher: false, econPrize: [...DEFAULT_CONFIG.econPrize], vpPerContribution: 0, out: 'results/simulation.csv' };
+  const args = { games: 1, seed: 1, p0: 'freerider', punisher: false, econPrize: [...DEFAULT_CONFIG.econPrize], out: 'results/simulation.csv' };
   for (let i = 0; i < argv.length; i++) {
     const arg = argv[i];
     if (arg === '--punisher') args.punisher = true;
     else if (arg === '--games') args.games = Number(argv[++i]);
     else if (arg === '--seed') args.seed = Number(argv[++i]);
     else if (arg === '--p0') args.p0 = argv[++i];
-    else if (arg === '--vp-per-contribution') args.vpPerContribution = Number(argv[++i]);
     else if (arg === '--out') args.out = argv[++i];
     else throw new Error(`Unknown option: ${arg}`);
   }
   if (!Number.isInteger(args.games) || args.games < 1) throw new Error('--games must be a positive integer');
   if (!Number.isInteger(args.seed) || args.seed < 0) throw new Error('--seed must be a non-negative integer');
   if (!STRATEGIES[args.p0]) throw new Error(`Unknown --p0 strategy: ${args.p0}`);
-  if (!Number.isFinite(args.vpPerContribution)) throw new Error('--vp-per-contribution must be a number');
   return args;
 }
 
 const csv = value => `"${String(value ?? '').replaceAll('"', '""')}"`;
-const headers = ['game','seed','punisherHawk','econPrizeFirst','econPrizeSecond','vpPerContribution','playerId','player','strategy_profile','finalVP','lifestyleVP','reserveVP','survivalBonusVP','econLeadershipVP','milSupremacyVP','contributionBonusVP','won','totalContribution','finalMilitary','bankruptcies','plunderReceived','militaryLostAttacking'];
+const headers = ['game','seed','punisherHawk','econPrizeFirst','econPrizeSecond','playerId','player','strategy_profile','finalVP','lifestyleVP','reserveVP','survivalBonusVP','econLeadershipVP','milSupremacyVP','won','totalContribution','finalMilitary','bankruptcies','plunderReceived','militaryLostAttacking'];
 
 export async function simulate(args = parseArgs(process.argv.slice(2))) {
-  const config = { punisherHawk: args.punisher, econPrize: args.econPrize, vpPerContribution: args.vpPerContribution };
+  const config = { punisherHawk: args.punisher, econPrize: args.econPrize };
   const rows = [];
   const summaries = Array.from({ length: 5 }, () => ({ wins: 0, vp: 0, contribution: 0 }));
   for (let game = 0; game < args.games; game++) {
@@ -51,7 +49,7 @@ export async function simulate(args = parseArgs(process.argv.slice(2))) {
       summaries[player.id].wins += player.id === winner ? 1 : 0;
       summaries[player.id].vp += result.totalVP;
       summaries[player.id].contribution += player.totalEconomyContribution;
-      rows.push([game + 1, seed, config.punisherHawk, config.econPrize[0], config.econPrize[1], config.vpPerContribution, player.id, player.name, strategy, result.totalVP, result.lifestyleVP, result.reserveVP, result.survivalBonus, result.econLeadershipVP, result.milSupremacyVP, result.contributionBonusVP, player.id === winner, player.totalEconomyContribution, player.military, player.bankruptcyCount, plunderReceived, militaryLostAttacking].map(csv).join(','));
+      rows.push([game + 1, seed, config.punisherHawk, config.econPrize[0], config.econPrize[1], player.id, player.name, strategy, result.totalVP, result.lifestyleVP, result.reserveVP, result.survivalBonus, result.econLeadershipVP, result.milSupremacyVP, player.id === winner, player.totalEconomyContribution, player.military, player.bankruptcyCount, plunderReceived, militaryLostAttacking].map(csv).join(','));
     }
   }
   const output = path.resolve(args.out);

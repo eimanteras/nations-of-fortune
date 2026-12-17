@@ -40,7 +40,7 @@ test('default config matches the original master branch game logic with matching
       if (state.round < 22) state.round++;
     }
     const players = state.players.map(player => { const copy = { ...player }; delete copy.lastEconomyPct; return copy; });
-    const vp = computeFinalVP(state.players, state.history, DEFAULT_CONFIG).map(result => { const copy = { ...result }; delete copy.contributionBonusVP; delete copy.vpPerContribution; return copy; });
+    const vp = computeFinalVP(state.players, state.history, DEFAULT_CONFIG);
     return { players, history: state.history, vp };
   };
   assert.deepEqual(runEngine(), runMaster());
@@ -56,13 +56,6 @@ test('punisher hawk targets the weakest previous economy contributor', () => {
   state.players[2].totalEconomyContribution = 5;
   const decision = computeAgentDecision(hawk, state, null, state.players, () => 0.1, { punisherHawk: true });
   assert.equal(decision.attackTarget, 3);
-});
-
-test('VP contribution bonus is added to total VP', () => {
-  const player = { id: 0, name: 'P', lifestyleVP: 10, balance: 4, neverBankrupt: false, totalEconomyContribution: 25, military: 0 };
-  const [result] = computeFinalVP([player], [], { vpPerContribution: 0.2 });
-  assert.equal(result.contributionBonusVP, 5);
-  assert.equal(result.totalVP, result.lifestyleVP + result.reserveVP + result.survivalBonus + result.econLeadershipVP + result.milSupremacyVP + 5);
 });
 
 test('strategies allocate from balance after this round income and deductions', () => {

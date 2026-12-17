@@ -24,7 +24,7 @@ export const BANKRUPTCY_PENALTY_DURATION = 3;
 export const LIFESTYLE_VP_MULTIPLIER = 3;
 export const SURVIVAL_BONUS_VP = 10;
 export const ECONOMIC_LEADERSHIP_VP = [20, 10];
-export const DEFAULT_CONFIG = { punisherHawk: false, vpPerContribution: 0, econPrize: [...ECONOMIC_LEADERSHIP_VP] };
+export const DEFAULT_CONFIG = { punisherHawk: false, econPrize: [...ECONOMIC_LEADERSHIP_VP] };
 export const MILITARY_SUPREMACY_VP = [20, 10];
 const TIMER_DURATION = 45;
 
@@ -815,7 +815,6 @@ export function computeFinalVP(players, history, config = DEFAULT_CONFIG) {
       lifestyleVP, reserveVP, survivalBonus,
       econLeadershipVP: 0, milSupremacyVP: 0,
       totalEconomyContribution: p.totalEconomyContribution,
-      contributionBonusVP: config.vpPerContribution * p.totalEconomyContribution,
       military: p.military,
       baseVP: lifestyleVP,
     };
@@ -833,9 +832,7 @@ export function computeFinalVP(players, history, config = DEFAULT_CONFIG) {
   if (byMil[1]) byMil[1].milSupremacyVP = MILITARY_SUPREMACY_VP[1];
 
   result.forEach(r => {
-    r.contributionBonusVP = config.vpPerContribution * r.totalEconomyContribution;
-    r.vpPerContribution = r.contributionBonusVP;
-    r.totalVP = r.lifestyleVP + r.reserveVP + r.survivalBonus + r.econLeadershipVP + r.milSupremacyVP + r.contributionBonusVP;
+    r.totalVP = r.lifestyleVP + r.reserveVP + r.survivalBonus + r.econLeadershipVP + r.milSupremacyVP;
   });
 
   return result.sort((a, b) => b.totalVP - a.totalVP);
