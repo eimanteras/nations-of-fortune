@@ -1,8 +1,12 @@
 import { strict as assert } from 'node:assert';
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import os from 'node:os';
+import path from 'node:path';
 import test from 'node:test';
 import { computeAgentDecision, computeFinalVP, createInitialState, processRound, DEFAULT_CONFIG, createMulberry32, BASE_INCOME, SURVIVAL_TAX, getMaintenanceCost } from './gameLogic.js';
 import { createInitialState as createMasterInitialState, processRound as processMasterRound, computeFinalVP as computeMasterFinalVP } from './referenceMaster.js';
 import { freerider, freerider_lifestyle, cooperator, getAvailableResources } from './strategies.js';
+import { simulate } from '../../scripts/simulate.js';
 
 test('same seed produces identical game results', () => {
   const play = () => {
@@ -88,4 +92,21 @@ test('strategies allocate nothing when post-income resources are non-positive', 
   player.balance = -1;
   assert.ok(getAvailableResources(player) < 0);
   for (const strategy of [freerider, freerider_lifestyle, cooperator]) assert.deepEqual(strategy(player).reserves, 0);
+});
+
+test('simulation overwrites an existing output CSV and creates its output directory', async () => {
+  const tempDir = await mkdtemp(path.join(os.tmpdir(), 'nations-sim-'));
+  const existingOutput = path.join(tempDir, 'existing.csv');
+  const nestedOutput = path.join(tempDir, 'new', 'nested', 'games.csv');
+  const args = { games: 1, seed: 3, p0: 'freerider', punisher: false, econPrize: [20, 10] };
+  try {
+    await writeFile(existingOutput, 'stale,data\nold,row\n');
+    await simulate({ ...args, out: existingOutput }, { recordJournal: false });
+    const contents = await readFile(existingOutput, 'utf8');
+    assert.equal(contents.trim().split(/\r?\n/).length, 6);
+    assert.ok(contents.startsWith('game,seed,punisherHawk,econPrizeFirst,econPrizeSecond,'));
+    assert.ok(!contents.includes('stale,data'));
+    await simulate({ ...args, out: nestedOutput }, { recordJournal: false });
+    assert.equal((await readFile(nestedOutput, 'utf8')).trim().split(/\r?\n/).length, 6);
+  } finally { await rm(tempDir, { recursive: true, force: true }); }
 });
