@@ -21,10 +21,10 @@ test('same seed produces identical game results', () => {
   assert.deepEqual(play(), play());
 });
 
-test('default config matches the original master branch game logic with matching Mulberry32 draws', () => {
+test('default config matches original master final VP for 20 seeded games', () => {
   const originalRandom = Math.random;
-  const runMaster = () => {
-    const rng = createMulberry32(42);
+  const runMaster = seed => {
+    const rng = createMulberry32(seed);
     Math.random = rng;
     try {
       let state = createMasterInitialState('P', 'N');
@@ -36,8 +36,8 @@ test('default config matches the original master branch game logic with matching
       return { players: state.players, history: state.history, vp: computeMasterFinalVP(state.players, state.history) };
     } finally { Math.random = originalRandom; }
   };
-  const runEngine = () => {
-    let state = createInitialState('P', 'N', 42, DEFAULT_CONFIG);
+  const runEngine = seed => {
+    let state = createInitialState('P', 'N', seed, DEFAULT_CONFIG);
     state.round = 1;
     for (let i = 0; i < 22; i++) {
       state = processRound(state, { economy: 2, military: 1, lifestyle: 0, lifestyleAction: 'maintain' });
@@ -47,7 +47,15 @@ test('default config matches the original master branch game logic with matching
     const vp = computeFinalVP(state.players, state.history, DEFAULT_CONFIG);
     return { players, history: state.history, vp };
   };
-  assert.deepEqual(runEngine(), runMaster());
+  for (let seed = 42; seed < 62; seed++) {
+    const original = runMaster(seed);
+    const current = runEngine(seed);
+    const vpByPlayer = result => result.vp.map(({ id, totalVP }) => ({ id, totalVP })).sort((a, b) => a.id - b.id);
+    assert.deepEqual(vpByPlayer(current), vpByPlayer(original), `final VP mismatch at seed ${seed}`);
+    const firstDifferentRound = current.history.findIndex((entry, index) => JSON.stringify(entry) !== JSON.stringify(original.history[index]));
+    assert.equal(firstDifferentRound, -1, `RNG/state divergence at seed ${seed}, round index ${firstDifferentRound}`);
+    assert.deepEqual(current.players, original.players, `player state mismatch at seed ${seed}`);
+  }
 });
 
 test('punisher hawk targets the weakest previous economy contributor', () => {
