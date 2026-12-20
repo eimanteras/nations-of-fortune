@@ -1,4 +1,4 @@
-import { appendFile, mkdir, writeFile } from 'node:fs/promises';
+import { appendFile, mkdir, readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import process from 'node:process';
 import { pathToFileURL } from 'node:url';
@@ -44,8 +44,8 @@ function parseArgs(argv) {
 }
 
 const csv = value => `"${String(value ?? '').replaceAll('"', '""')}"`;
-const headers = ['game','seed','punisherHawk','econPrizeFirst','econPrizeSecond','playerId','player','strategy_profile','finalVP','lifestyleVP','reserveVP','survivalBonusVP','econLeadershipVP','milSupremacyVP','won','totalContribution','finalMilitary','bankruptcies','plunderReceived','militaryLostAttacking'];
-const journalHeaders = ['date','command','games','seed','punisher','econPrize','vpRange','vpCV','filename'];
+const headers = ['game','seed','preset','punisherHawk','econPrizeFirst','econPrizeSecond','milPrize','playerId','player','strategy_profile','finalVP','lifestyleVP','reserveVP','survivalBonusVP','contributionVP','econLeadershipVP','milSupremacyVP','won','totalContribution','finalMilitary','bankruptcies','plunderReceived','militaryLostAttacking','interestEarned','lifestyleLevelsLost'];
+const journalHeaders = ['date','command','games','seed','punisher','econPrize','vpRange','vpCV','filename','preset','changedKeys'];
 
 export async function simulate(args = parseArgs(process.argv.slice(2)), { writeOutput = true, recordJournal = true } = {}) {
   const preset = args.preset ?? 'original';
@@ -56,7 +56,7 @@ export async function simulate(args = parseArgs(process.argv.slice(2)), { writeO
     ...args.overrides,
   };
   const rows = [];
-  const summaries = Array.from({ length: 5 }, () => ({ wins: 0, vp: 0, vpSquared: 0, contribution: 0 }));
+  const summaries = Array.from({ length: 5 }, () => ({ wins: 0, vp: 0, vpSquared: 0, contribution: 0, lifestyleLevelsLost: 0 }));
   let drawGames = 0;
   for (let game = 0; game < args.games; game++) {
     const seed = args.seed + game;
@@ -82,7 +82,8 @@ export async function simulate(args = parseArgs(process.argv.slice(2)), { writeO
       summaries[player.id].vp += result.totalVP;
       summaries[player.id].vpSquared += result.totalVP ** 2;
       summaries[player.id].contribution += player.totalEconomyContribution;
-      rows.push([game + 1, seed, config.punisherHawk, config.econPrize[0], config.econPrize[1], player.id, player.name, strategy, result.totalVP, result.lifestyleVP, result.reserveVP, result.survivalBonus, result.econLeadershipVP, result.milSupremacyVP, winningPlayers.some(winner => winner.id === player.id), player.totalEconomyContribution, player.military, player.bankruptcyCount, plunderReceived, militaryLostAttacking].map(csv).join(','));
+      summaries[player.id].lifestyleLevelsLost += player.lifestyleLevelsLost || 0;
+      rows.push([game + 1, seed, preset, config.punisherHawk, config.econPrize[0], config.econPrize[1], JSON.stringify(config.milPrize), player.id, player.name, strategy, result.totalVP, result.lifestyleVP, result.reserveVP, result.survivalBonus, result.contributionVP, result.econLeadershipVP, result.milSupremacyVP, winningPlayers.some(winner => winner.id === player.id), player.totalEconomyContribution, player.military, player.bankruptcyCount, plunderReceived, militaryLostAttacking, player.interestEarned || 0, player.lifestyleLevelsLost || 0].map(csv).join(','));
     }
   }
   const output = path.resolve(args.out);
@@ -97,21 +98,41 @@ export async function simulate(args = parseArgs(process.argv.slice(2)), { writeO
   if (recordJournal) {
     await mkdir('results', { recursive: true });
     const journalPath = 'results/zurnalas.csv';
-    const { size } = await import('node:fs/promises').then(fs => fs.stat(journalPath).catch(() => ({ size: 0 })));
-    if (!size) await writeFile(journalPath, `${journalHeaders.join(',')}\n`);
+    const journalHeader = journalHeaders.join(',');
+    let journalContents;
+    try {
+      journalContents = await readFile(journalPath, 'utf8');
+    } catch (error) {
+      if (error.code !== 'ENOENT') throw error;
+      journalContents = '';
+    }
+    if (!journalContents.trim()) {
+      await writeFile(journalPath, `${journalHeader}\n`);
+    } else {
+      const lines = journalContents.trimEnd().split(/\r?\n/);
+      const existingHeaders = lines[0].split(',');
+      const headersMatch = existingHeaders.every((header, index) => journalHeaders[index] === header);
+      if (!headersMatch) throw new Error(`Unexpected journal CSV headers in ${journalPath}`);
+      if (existingHeaders.length < journalHeaders.length) {
+        await writeFile(journalPath, [journalHeader, ...lines.slice(1)].join('\n') + '\n');
+      }
+    }
     const commandName = process.argv[1] ? path.relative(process.cwd(), process.argv[1]).replaceAll('\\', '/') : 'scripts/simulate.js';
-    await appendFile(journalPath, [new Date().toISOString(), `node ${commandName} ${process.argv.slice(2).join(' ')}`, args.games, args.seed, config.punisherHawk, config.econPrize.join(','), vpRange, vpCV, path.basename(output)].map(csv).join(',') + '\n');
+    const changedKeys = Object.fromEntries(Object.keys(DEFAULT_CONFIG)
+      .filter(key => JSON.stringify(config[key]) !== JSON.stringify(PRESETS.original[key]))
+      .map(key => [key, config[key]]));
+    await appendFile(journalPath, [new Date().toISOString(), `node ${commandName} ${process.argv.slice(2).join(' ')}`, args.games, args.seed, config.punisherHawk, config.econPrize.join(','), vpRange, vpCV, path.basename(output), preset, JSON.stringify(changedKeys)].map(csv).join(',') + '\n');
   }
   console.log(`Player summary (${args.games} game${args.games === 1 ? '' : 's'}):`);
   console.log(`Draw games: ${drawGames}`);
   for (const [id, stats] of summaries.entries()) {
     const averageVP = stats.vp / args.games;
     const vpStdDev = Math.sqrt(Math.max(0, stats.vpSquared / args.games - averageVP ** 2));
-    console.log(`${id}: wins ${(stats.wins / args.games * 100).toFixed(1)}%, average VP ${averageVP.toFixed(2)}, VP SD ${vpStdDev.toFixed(2)}, average contribution ${(stats.contribution / args.games).toFixed(2)}`);
+    console.log(`${id}: wins ${(stats.wins / args.games * 100).toFixed(1)}%, average VP ${averageVP.toFixed(2)}, VP SD ${vpStdDev.toFixed(2)}, average contribution ${(stats.contribution / args.games).toFixed(2)}, average lifestyle levels lost ${(stats.lifestyleLevelsLost / args.games).toFixed(2)}`);
   }
   console.log(`Condition: vpRange ${vpRange.toFixed(2)}, vpCV ${vpCV.toFixed(4)}`);
   if (writeOutput) console.log(`CSV: ${output}`);
-  const playerStats = summaries.map(stats => ({ winsPct: stats.wins / args.games * 100, averageVP: stats.vp / args.games, vpStdDev: Math.sqrt(Math.max(0, stats.vpSquared / args.games - (stats.vp / args.games) ** 2)), averageContribution: stats.contribution / args.games }));
+  const playerStats = summaries.map(stats => ({ winsPct: stats.wins / args.games * 100, averageVP: stats.vp / args.games, vpStdDev: Math.sqrt(Math.max(0, stats.vpSquared / args.games - (stats.vp / args.games) ** 2)), averageContribution: stats.contribution / args.games, averageLifestyleLevelsLost: stats.lifestyleLevelsLost / args.games }));
   return { rows, summaries, playerStats, drawGames, vpRange, vpCV, output };
 }
 

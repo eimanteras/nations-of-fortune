@@ -112,7 +112,7 @@ test('simulation overwrites an existing output CSV and creates its output direct
     await simulate({ ...args, out: existingOutput }, { recordJournal: false });
     const contents = await readFile(existingOutput, 'utf8');
     assert.equal(contents.trim().split(/\r?\n/).length, 6);
-    assert.ok(contents.startsWith('game,seed,punisherHawk,econPrizeFirst,econPrizeSecond,'));
+    assert.ok(contents.startsWith('game,seed,preset,punisherHawk,econPrizeFirst,econPrizeSecond,milPrize,'));
     assert.ok(!contents.includes('stale,data'));
     await simulate({ ...args, out: nestedOutput }, { recordJournal: false });
     assert.equal((await readFile(nestedOutput, 'utf8')).trim().split(/\r?\n/).length, 6);
