@@ -47,7 +47,7 @@ const csv = value => `"${String(value ?? '').replaceAll('"', '""')}"`;
 const headers = ['game','seed','preset','punisherHawk','econPrizeFirst','econPrizeSecond','milPrize','playerId','player','strategy_profile','finalVP','lifestyleVP','reserveVP','survivalBonusVP','contributionVP','econLeadershipVP','milSupremacyVP','won','totalContribution','finalMilitary','bankruptcies','plunderReceived','militaryLostAttacking','interestEarned','lifestyleLevelsLost'];
 const journalHeaders = ['date','command','games','seed','punisher','econPrize','vpRange','vpCV','filename','preset','changedKeys'];
 
-export async function simulate(args = parseArgs(process.argv.slice(2)), { writeOutput = true, recordJournal = true } = {}) {
+export async function simulate(args = parseArgs(process.argv.slice(2)), { writeOutput = true, recordJournal = true, printSummary = true } = {}) {
   const preset = args.preset ?? 'original';
   const config = {
     ...PRESETS[preset],
@@ -123,15 +123,17 @@ export async function simulate(args = parseArgs(process.argv.slice(2)), { writeO
       .map(key => [key, config[key]]));
     await appendFile(journalPath, [new Date().toISOString(), `node ${commandName} ${process.argv.slice(2).join(' ')}`, args.games, args.seed, config.punisherHawk, config.econPrize.join(','), vpRange, vpCV, path.basename(output), preset, JSON.stringify(changedKeys)].map(csv).join(',') + '\n');
   }
-  console.log(`Player summary (${args.games} game${args.games === 1 ? '' : 's'}):`);
-  console.log(`Draw games: ${drawGames}`);
-  for (const [id, stats] of summaries.entries()) {
-    const averageVP = stats.vp / args.games;
-    const vpStdDev = Math.sqrt(Math.max(0, stats.vpSquared / args.games - averageVP ** 2));
-    console.log(`${id}: wins ${(stats.wins / args.games * 100).toFixed(1)}%, average VP ${averageVP.toFixed(2)}, VP SD ${vpStdDev.toFixed(2)}, average contribution ${(stats.contribution / args.games).toFixed(2)}, average lifestyle levels lost ${(stats.lifestyleLevelsLost / args.games).toFixed(2)}`);
+  if (printSummary) {
+    console.log(`Player summary (${args.games} game${args.games === 1 ? '' : 's'}):`);
+    console.log(`Draw games: ${drawGames}`);
+    for (const [id, stats] of summaries.entries()) {
+      const averageVP = stats.vp / args.games;
+      const vpStdDev = Math.sqrt(Math.max(0, stats.vpSquared / args.games - averageVP ** 2));
+      console.log(`${id}: wins ${(stats.wins / args.games * 100).toFixed(1)}%, average VP ${averageVP.toFixed(2)}, VP SD ${vpStdDev.toFixed(2)}, average contribution ${(stats.contribution / args.games).toFixed(2)}, average lifestyle levels lost ${(stats.lifestyleLevelsLost / args.games).toFixed(2)}`);
+    }
+    console.log(`Condition: vpRange ${vpRange.toFixed(2)}, vpCV ${vpCV.toFixed(4)}`);
   }
-  console.log(`Condition: vpRange ${vpRange.toFixed(2)}, vpCV ${vpCV.toFixed(4)}`);
-  if (writeOutput) console.log(`CSV: ${output}`);
+  if (writeOutput && printSummary) console.log(`CSV: ${output}`);
   const playerStats = summaries.map(stats => ({ winsPct: stats.wins / args.games * 100, averageVP: stats.vp / args.games, vpStdDev: Math.sqrt(Math.max(0, stats.vpSquared / args.games - (stats.vp / args.games) ** 2)), averageContribution: stats.contribution / args.games, averageLifestyleLevelsLost: stats.lifestyleLevelsLost / args.games }));
   return { rows, summaries, playerStats, drawGames, vpRange, vpCV, output };
 }
