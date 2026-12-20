@@ -30,7 +30,7 @@ function parseArgs(argv) {
   return args;
 }
 
-function createVariants() {
+export function createVariants() {
   const variants = [
     { name: 'original', preset: 'original', config: PRESETS.original },
     { name: 'v2', preset: 'v2', config: PRESETS.v2 },

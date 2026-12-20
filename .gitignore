@@ -27,3 +27,4 @@ dist-ssr
 results/*.csv
 !results/zurnalas.csv
 !results/ablation.csv
+!results/final_*.csv

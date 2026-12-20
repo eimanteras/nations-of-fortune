@@ -62,7 +62,7 @@ export async function simulate(args = parseArgs(process.argv.slice(2)), { writeO
     ...args.overrides,
   };
   const rows = [];
-  const summaries = Array.from({ length: 5 }, () => ({ wins: 0, vp: 0, vpSquared: 0, contribution: 0, lifestyleLevelsLost: 0 }));
+  const summaries = Array.from({ length: 5 }, () => ({ wins: 0, vp: 0, vpSquared: 0, contribution: 0, lifestyleLevelsLost: 0, plunderReceived: 0 }));
   let drawGames = 0;
   for (let game = 0; game < args.games; game++) {
     const seed = args.seed + game;
@@ -87,6 +87,7 @@ export async function simulate(args = parseArgs(process.argv.slice(2)), { writeO
       summaries[player.id].vpSquared += result.totalVP ** 2;
       summaries[player.id].contribution += player.totalEconomyContribution;
       summaries[player.id].lifestyleLevelsLost += player.lifestyleLevelsLost || 0;
+      summaries[player.id].plunderReceived += plunderReceived;
       rows.push([game + 1, seed, preset, config.punisherHawk, config.econPrize[0], config.econPrize[1], JSON.stringify(config.milPrize), player.id, player.name, strategy, result.totalVP, result.lifestyleVP, result.reserveVP, result.survivalBonus, result.contributionVP, result.econLeadershipVP, result.milSupremacyVP, winShares.has(player.id), player.totalEconomyContribution, player.military, player.bankruptcyCount, plunderReceived, militaryLostAttacking, player.interestEarned || 0, player.lifestyleLevelsLost || 0].map(csv).join(','));
     }
   }
@@ -138,7 +139,7 @@ export async function simulate(args = parseArgs(process.argv.slice(2)), { writeO
     console.log(`Condition: vpRange ${vpRange.toFixed(2)}, vpCV ${vpCV.toFixed(4)}`);
   }
   if (writeOutput && printSummary) console.log(`CSV: ${output}`);
-  const playerStats = summaries.map(stats => ({ winsPct: stats.wins / args.games * 100, averageVP: stats.vp / args.games, vpStdDev: Math.sqrt(Math.max(0, stats.vpSquared / args.games - (stats.vp / args.games) ** 2)), averageContribution: stats.contribution / args.games, averageLifestyleLevelsLost: stats.lifestyleLevelsLost / args.games }));
+  const playerStats = summaries.map(stats => ({ winsPct: stats.wins / args.games * 100, averageVP: stats.vp / args.games, vpStdDev: Math.sqrt(Math.max(0, stats.vpSquared / args.games - (stats.vp / args.games) ** 2)), averageContribution: stats.contribution / args.games, averageLifestyleLevelsLost: stats.lifestyleLevelsLost / args.games, averagePlunderReceived: stats.plunderReceived / args.games }));
   return { rows, summaries, playerStats, drawGames, vpRange, vpCV, output };
 }
 
