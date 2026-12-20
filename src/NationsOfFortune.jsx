@@ -520,7 +520,7 @@ function EndGameScreen({ gameState, onRestart }) {
 function GameScreen({ gameState, onConfirmAllocation }) {
   const human = gameState.players[0];
   // Pre-compute available tokens after Phase 1 (income) and Phase 2 (deductions)
-  const projectedBalance = human.balance + BASE_INCOME - SURVIVAL_TAX - getMaintenanceCost(human.lifestyleLevel);
+  const projectedBalance = human.balance + BASE_INCOME - SURVIVAL_TAX - getMaintenanceCost(human.lifestyleLevel, gameState.config);
   const available = Math.max(0, projectedBalance);
   const round = gameState.round;
   const isTutorial = round <= 4;
@@ -530,9 +530,9 @@ function GameScreen({ gameState, onConfirmAllocation }) {
   const [lifestyleAction, setLifestyleAction] = useState('maintain');
   const [attackTarget, setAttackTarget] = useState(null);
 
-  const reserves = Math.max(0, available - economy - military - (lifestyleAction === 'upgrade' ? getUpgradeCost(human.lifestyleLevel + 1) : 0));
+  const reserves = Math.max(0, available - economy - military - (lifestyleAction === 'upgrade' ? getUpgradeCost(human.lifestyleLevel + 1, gameState.config) : 0));
 
-  const upgradeCost = getUpgradeCost(human.lifestyleLevel + 1);
+  const upgradeCost = getUpgradeCost(human.lifestyleLevel + 1, gameState.config);
   const canUpgrade = human.lifestyleLevel < 5 && available >= upgradeCost;
   const canDowngrade = human.lifestyleLevel > 0;
 
@@ -599,7 +599,7 @@ function GameScreen({ gameState, onConfirmAllocation }) {
               <div className="bg-slate-700 rounded p-2">
                 <p className="text-slate-400">Lifestyle</p>
                 <p className="text-white font-bold">Level {human.lifestyleLevel}</p>
-                <p className="text-yellow-400">+{getVpPerRound(human.lifestyleLevel)} VP/round</p>
+                <p className="text-yellow-400">+{getVpPerRound(human.lifestyleLevel, gameState.config)} VP/round</p>
               </div>
               <div className="bg-slate-700 rounded p-2">
                 <p className="text-slate-400">Military</p>
@@ -707,7 +707,7 @@ function GameScreen({ gameState, onConfirmAllocation }) {
                       onClick={() => setLifestyleAction(lifestyleAction === 'downgrade' ? 'maintain' : 'downgrade')}
                       className={`flex-1 py-1 text-xs rounded border transition-colors ${lifestyleAction === 'downgrade' ? 'bg-red-700 border-red-600 text-white' : 'bg-slate-700 border-slate-600 text-slate-300 hover:border-red-600'}`}
                     >
-                      ↓ Downgrade (+{getDowngradeRefund(human.lifestyleLevel, human.lifestyleLevel - 1)}t)
+                      ↓ Downgrade (+{getDowngradeRefund(human.lifestyleLevel, human.lifestyleLevel - 1, gameState.config)}t)
                     </button>
                   )}
                 </div>

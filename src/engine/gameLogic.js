@@ -24,7 +24,18 @@ export const BANKRUPTCY_PENALTY_DURATION = 3;
 export const LIFESTYLE_VP_MULTIPLIER = 3;
 export const SURVIVAL_BONUS_VP = 10;
 export const ECONOMIC_LEADERSHIP_VP = [20, 10];
-export const DEFAULT_CONFIG = { punisherHawk: false, econPrize: [...ECONOMIC_LEADERSHIP_VP] };
+export const DEFAULT_CONFIG = {
+  punisherHawk: false,
+  lifestyleCostMult: 1,
+  lifestyleMaintMult: 1,
+  lifestyleVpMult: 1,
+  econPrize: [...ECONOMIC_LEADERSHIP_VP],
+  milPrize: [20, 10],
+  vpPerContribution: 0,
+  reserveInterestRate: 0,
+  reserveInterestCap: 5,
+  attackLifestyleRatio: 0,
+};
 export const MILITARY_SUPREMACY_VP = [20, 10];
 const TIMER_DURATION = 45;
 
@@ -38,20 +49,20 @@ export const LIFESTYLE_LEVELS = [
   { level: 5, upgradeCost: 7, maintenance: 7, vpPerRound: 15 },
 ];
 
-export function getUpgradeCost(level) {
+export function getUpgradeCost(level, config = DEFAULT_CONFIG) {
   if (level < 0 || level > 5) return Infinity;
-  return LIFESTYLE_LEVELS[level].upgradeCost;
+  return Math.ceil(LIFESTYLE_LEVELS[level].upgradeCost * (config.lifestyleCostMult ?? DEFAULT_CONFIG.lifestyleCostMult));
 }
-export function getMaintenanceCost(level) {
-  return LIFESTYLE_LEVELS[level]?.maintenance ?? 0;
+export function getMaintenanceCost(level, config = DEFAULT_CONFIG) {
+  return Math.ceil((LIFESTYLE_LEVELS[level]?.maintenance ?? 0) * (config.lifestyleMaintMult ?? DEFAULT_CONFIG.lifestyleMaintMult));
 }
-export function getDowngradeRefund(currentLevel, targetLevel) {
+export function getDowngradeRefund(currentLevel, targetLevel, config = DEFAULT_CONFIG) {
   if (targetLevel >= currentLevel) return 0;
-  const diff = LIFESTYLE_LEVELS[currentLevel].upgradeCost - LIFESTYLE_LEVELS[targetLevel].upgradeCost;
+  const diff = getUpgradeCost(currentLevel, config) - getUpgradeCost(targetLevel, config);
   return Math.floor(diff * 0.5);
 }
-export function getVpPerRound(level) {
-  return LIFESTYLE_LEVELS[level]?.vpPerRound ?? 0;
+export function getVpPerRound(level, config = DEFAULT_CONFIG) {
+  return Math.round((LIFESTYLE_LEVELS[level]?.vpPerRound ?? 0) * (config.lifestyleVpMult ?? DEFAULT_CONFIG.lifestyleVpMult));
 }
 
 // ─── Sentiment ──────────────────────────────────────────────────────────────
@@ -112,13 +123,19 @@ export function updateMultiplier(currentMultiplier, aggregateInvestment, instabi
 }
 
 // ─── Military ───────────────────────────────────────────────────────────────
-export function resolveAttack(attacker, defender) {
+export function resolveAttack(attacker, defender, config = DEFAULT_CONFIG) {
   const ratio = attacker.military / Math.max(defender.military, 0.1);
   const t = Math.min(1, Math.max(0, (ratio - 0.5) / 1.5));
   const attackerAttrition = attacker.military * (0.40 - 0.30 * t);
   const defenderAttrition = defender.military * (0.10 + 0.30 * t);
   attacker.military = Math.max(0, attacker.military - attackerAttrition);
   defender.military = Math.max(0, defender.military - defenderAttrition);
+  let lifestyleLevelsLost = 0;
+  const attackLifestyleRatio = config.attackLifestyleRatio ?? DEFAULT_CONFIG.attackLifestyleRatio;
+  if (attackLifestyleRatio > 0 && ratio >= attackLifestyleRatio && defender.lifestyleLevel > 0) {
+    defender.lifestyleLevel--;
+    lifestyleLevelsLost = 1;
+  }
   let plunder = 0;
   if (ratio > 1.0) {
     const plunderRate = Math.min(0.15, 0.15 * (ratio - 1.0));
@@ -127,7 +144,7 @@ export function resolveAttack(attacker, defender) {
     defender.balance -= grossPlunder;
     attacker.balance += plunder;
   }
-  return { attackerAttrition, defenderAttrition, plunder, ratio };
+  return { attackerAttrition, defenderAttrition, lifestyleLevelsLost, plunder, ratio };
 }
 
 // ─── Bankruptcy ──────────────────────────────────────────────────────────────
@@ -372,7 +389,7 @@ export function computeAgentDecision(agent, gameState, lastRoundEvents, allPlaye
     lifestyleAction = 'downgrade';
     lifestyle = 0;
   } else {
-    const nextCost = getUpgradeCost(agent.lifestyleLevel + 1);
+    const nextCost = getUpgradeCost(agent.lifestyleLevel + 1, config);
     const lifestyleTokens = Math.round(available * Math.max(0, lifestylePct));
     if (lifestyleTokens >= nextCost && agent.lifestyleLevel < maxLifestyle) {
       lifestyleAction = 'upgrade';
@@ -496,7 +513,7 @@ export function processRound(state, humanAllocation, options = {}) {
   // Phase 2: Deductions
   const preDeduct = gs.players.map(p => ({ id: p.id, balance: pn(p.balance) }));
   gs.players.forEach(p => {
-    const maintenance = getMaintenanceCost(p.lifestyleLevel);
+    const maintenance = getMaintenanceCost(p.lifestyleLevel, config);
     p.balance -= (SURVIVAL_TAX + maintenance);
   });
   log.phases.deductions = {
@@ -504,7 +521,7 @@ export function processRound(state, humanAllocation, options = {}) {
     deductions: gs.players.map(p => ({
       id: p.id, name: p.name,
       survivalTax: SURVIVAL_TAX,
-      maintenance: getMaintenanceCost(p.lifestyleLevel),
+      maintenance: getMaintenanceCost(p.lifestyleLevel, config),
       lifestyleLevel: p.lifestyleLevel,
       balanceAfter: pn(p.balance),
     })),
@@ -530,14 +547,14 @@ export function processRound(state, humanAllocation, options = {}) {
 
   // Apply human lifestyle action
   if (humanLifestyleAction === 'upgrade' && human.lifestyleLevel < 5) {
-    const cost = getUpgradeCost(human.lifestyleLevel + 1);
+    const cost = getUpgradeCost(human.lifestyleLevel + 1, config);
     if (humanLifestyle >= cost) {
       human.lifestyleLevel++;
       human.balance -= cost;
       events.push(`${human.name} upgraded to Lifestyle ${human.lifestyleLevel}`);
     }
   } else if (humanLifestyleAction === 'downgrade' && human.lifestyleLevel > 0) {
-    const refund = getDowngradeRefund(human.lifestyleLevel, human.lifestyleLevel - 1);
+    const refund = getDowngradeRefund(human.lifestyleLevel, human.lifestyleLevel - 1, config);
     human.lifestyleLevel--;
     human.balance += refund;
     events.push(`${human.name} downgraded to Lifestyle ${human.lifestyleLevel}`);
@@ -546,7 +563,7 @@ export function processRound(state, humanAllocation, options = {}) {
   human.balance -= humanMil;
   human.balance -= humanEcon;
 
-  const humanAvailableStart = Math.max(0, human.balance + humanMil + humanEcon + (humanLifestyleAction === 'upgrade' ? getUpgradeCost(human.lifestyleLevel) : 0));
+  const humanAvailableStart = Math.max(0, human.balance + humanMil + humanEcon + (humanLifestyleAction === 'upgrade' ? getUpgradeCost(human.lifestyleLevel, config) : 0));
 
   allAllocations.push({
     playerId: 0,
@@ -576,12 +593,12 @@ export function processRound(state, humanAllocation, options = {}) {
 
     // Apply lifestyle
     if (decision.lifestyleAction === 'upgrade' && agent.lifestyleLevel < 5) {
-      const cost = getUpgradeCost(agent.lifestyleLevel + 1);
+      const cost = getUpgradeCost(agent.lifestyleLevel + 1, config);
       agent.lifestyleLevel++;
       agent.balance -= cost;
       events.push(`${agent.name} upgraded to Lifestyle ${agent.lifestyleLevel}`);
     } else if (decision.lifestyleAction === 'downgrade' && agent.lifestyleLevel > 0) {
-      const refund = getDowngradeRefund(agent.lifestyleLevel, agent.lifestyleLevel - 1);
+      const refund = getDowngradeRefund(agent.lifestyleLevel, agent.lifestyleLevel - 1, config);
       agent.lifestyleLevel--;
       agent.balance += refund;
       events.push(`${agent.name} downgraded to Lifestyle ${agent.lifestyleLevel}`);
@@ -709,7 +726,10 @@ export function processRound(state, humanAllocation, options = {}) {
     const attacker = gs.players.find(p => p.id === atk.attackerId);
     const defender = gs.players.find(p => p.id === atk.defenderId);
     if (!attacker || !defender) return;
-    const result = resolveAttack(attacker, defender);
+    const result = resolveAttack(attacker, defender, config);
+    if (result.lifestyleLevelsLost > 0) {
+      defender.lifestyleLevelsLost = (defender.lifestyleLevelsLost || 0) + result.lifestyleLevelsLost;
+    }
     attackResults.push({ ...atk, ...result });
     events.push(`${attacker.name} attacked ${defender.name}! (ratio: ${result.ratio.toFixed(2)}, plunder: ${result.plunder.toFixed(1)})`);
   });
@@ -724,6 +744,7 @@ export function processRound(state, humanAllocation, options = {}) {
       ratio: pn(r.ratio),
       attackerAttrition: pn(r.attackerAttrition),
       defenderAttrition: pn(r.defenderAttrition),
+      ...(r.lifestyleLevelsLost > 0 ? { lifestyleLevelsLost: r.lifestyleLevelsLost } : {}),
       plunder: pn(r.plunder),
     })),
   };
@@ -742,9 +763,20 @@ export function processRound(state, humanAllocation, options = {}) {
     ? bankruptcies.map(b => ({ ...b, bailout: BANKRUPTCY_BAILOUT }))
     : 'none';
 
-  // Phase 7: VP
+  // Phase 7: Reserve interest
+  const interest = gs.players.map(p => {
+    const earned = p.balance > 0
+      ? Math.min(p.balance * config.reserveInterestRate, config.reserveInterestCap)
+      : 0;
+    p.balance += earned;
+    if (earned > 0) p.interestEarned = (p.interestEarned || 0) + earned;
+    return { id: p.id, balanceBefore: pn(p.balance - earned), interestEarned: pn(earned), balanceAfter: pn(p.balance) };
+  });
+  if (interest.some(entry => entry.interestEarned > 0)) log.phases.interest = interest;
+
+  // Phase 8: VP
   gs.players.forEach(p => {
-    const vp = getVpPerRound(p.lifestyleLevel);
+    const vp = getVpPerRound(p.lifestyleLevel, config);
     p.totalVP += vp;
     p.lifestyleVP = (p.lifestyleVP || 0) + vp;
   });
@@ -752,7 +784,7 @@ export function processRound(state, humanAllocation, options = {}) {
   log.phases.vp = gs.players.map(p => ({
     id: p.id, name: p.name,
     lifestyleLevel: p.lifestyleLevel,
-    vpThisRound: getVpPerRound(p.lifestyleLevel),
+    vpThisRound: getVpPerRound(p.lifestyleLevel, config),
     totalVP: p.totalVP,
   }));
 
@@ -806,13 +838,15 @@ export function processRound(state, humanAllocation, options = {}) {
 
 // ─── End Game VP Calculation ──────────────────────────────────────────────────
 export function computeFinalVP(players, history, config = DEFAULT_CONFIG) {
+  const effectiveConfig = { ...DEFAULT_CONFIG, ...config };
   const result = players.map(p => {
     const lifestyleVP = p.lifestyleVP || 0;
     const reserveVP = Math.floor(Math.max(0, p.balance));
     const survivalBonus = p.neverBankrupt ? SURVIVAL_BONUS_VP : 0;
+    const contributionVP = Math.floor(p.totalEconomyContribution * effectiveConfig.vpPerContribution);
     return {
       id: p.id, name: p.name,
-      lifestyleVP, reserveVP, survivalBonus,
+      lifestyleVP, reserveVP, survivalBonus, contributionVP,
       econLeadershipVP: 0, milSupremacyVP: 0,
       totalEconomyContribution: p.totalEconomyContribution,
       military: p.military,
@@ -822,17 +856,17 @@ export function computeFinalVP(players, history, config = DEFAULT_CONFIG) {
 
   // Economic leadership
   const byEcon = [...result].sort((a, b) => b.totalEconomyContribution - a.totalEconomyContribution);
-  const econPrize = config.econPrize ?? DEFAULT_CONFIG.econPrize;
+  const econPrize = effectiveConfig.econPrize;
   if (byEcon[0]) byEcon[0].econLeadershipVP = econPrize[0];
   if (byEcon[1]) byEcon[1].econLeadershipVP = econPrize[1];
 
   // Military supremacy
   const byMil = [...result].sort((a, b) => b.military - a.military);
-  if (byMil[0]) byMil[0].milSupremacyVP = MILITARY_SUPREMACY_VP[0];
-  if (byMil[1]) byMil[1].milSupremacyVP = MILITARY_SUPREMACY_VP[1];
+  if (byMil[0]) byMil[0].milSupremacyVP = effectiveConfig.milPrize[0];
+  if (byMil[1]) byMil[1].milSupremacyVP = effectiveConfig.milPrize[1];
 
   result.forEach(r => {
-    r.totalVP = r.lifestyleVP + r.reserveVP + r.survivalBonus + r.econLeadershipVP + r.milSupremacyVP;
+    r.totalVP = r.lifestyleVP + r.reserveVP + r.survivalBonus + r.contributionVP + r.econLeadershipVP + r.milSupremacyVP;
   });
 
   return result.sort((a, b) => b.totalVP - a.totalVP);
