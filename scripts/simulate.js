@@ -3,22 +3,43 @@ import path from 'node:path';
 import process from 'node:process';
 import { pathToFileURL } from 'node:url';
 import { createInitialState, processRound, computeFinalVP, TOTAL_ROUNDS, DEFAULT_CONFIG } from '../src/engine/gameLogic.js';
+import { PRESETS } from '../src/engine/presets.js';
 import { STRATEGIES } from '../src/engine/strategies.js';
 
 function parseArgs(argv) {
-  const args = { games: 1, seed: 1, p0: 'freerider', punisher: false, econPrize: [...DEFAULT_CONFIG.econPrize], out: 'results/simulation.csv' };
+  const args = { games: 1, seed: 1, p0: 'freerider', punisher: false, preset: 'original', overrides: {}, econPrize: null, out: 'results/simulation.csv' };
   for (let i = 0; i < argv.length; i++) {
     const arg = argv[i];
     if (arg === '--punisher') args.punisher = true;
     else if (arg === '--games') args.games = Number(argv[++i]);
     else if (arg === '--seed') args.seed = Number(argv[++i]);
     else if (arg === '--p0') args.p0 = argv[++i];
+    else if (arg === '--preset') args.preset = argv[++i];
+    else if (arg === '--set') {
+      const assignment = argv[++i];
+      const separator = assignment?.indexOf('=');
+      if (!assignment || separator <= 0) throw new Error('--set requires key=JSON_VALUE');
+      const key = assignment.slice(0, separator);
+      if (!(key in DEFAULT_CONFIG)) throw new Error(`Unknown config key: ${key}`);
+      try {
+        args.overrides[key] = JSON.parse(assignment.slice(separator + 1));
+      } catch {
+        throw new Error(`Invalid JSON value for --set ${key}`);
+      }
+    }
+    else if (arg === '--econ-prize') {
+      args.econPrize = argv[++i]?.split(',').map(Number);
+      if (!args.econPrize || args.econPrize.length !== 2 || !args.econPrize.every(Number.isFinite)) {
+        throw new Error('--econ-prize requires two comma-separated numbers');
+      }
+    }
     else if (arg === '--out') args.out = argv[++i];
     else throw new Error(`Unknown option: ${arg}`);
   }
   if (!Number.isInteger(args.games) || args.games < 1) throw new Error('--games must be a positive integer');
   if (!Number.isInteger(args.seed) || args.seed < 0) throw new Error('--seed must be a non-negative integer');
   if (!STRATEGIES[args.p0]) throw new Error(`Unknown --p0 strategy: ${args.p0}`);
+  if (!PRESETS[args.preset]) throw new Error(`Unknown --preset: ${args.preset}`);
   return args;
 }
 
@@ -27,7 +48,13 @@ const headers = ['game','seed','punisherHawk','econPrizeFirst','econPrizeSecond'
 const journalHeaders = ['date','command','games','seed','punisher','econPrize','vpRange','vpCV','filename'];
 
 export async function simulate(args = parseArgs(process.argv.slice(2)), { writeOutput = true, recordJournal = true } = {}) {
-  const config = { punisherHawk: args.punisher, econPrize: args.econPrize };
+  const preset = args.preset ?? 'original';
+  const config = {
+    ...PRESETS[preset],
+    ...(args.punisher ? { punisherHawk: true } : {}),
+    ...(args.econPrize ? { econPrize: args.econPrize } : {}),
+    ...args.overrides,
+  };
   const rows = [];
   const summaries = Array.from({ length: 5 }, () => ({ wins: 0, vp: 0, vpSquared: 0, contribution: 0 }));
   for (let game = 0; game < args.games; game++) {
@@ -35,7 +62,7 @@ export async function simulate(args = parseArgs(process.argv.slice(2)), { writeO
     const state = createInitialState('Player', 'Playerland', seed, config);
     state.round = 1;
     for (let round = 0; round < TOTAL_ROUNDS; round++) {
-      const allocation = STRATEGIES[args.p0](state.players[0]);
+      const allocation = STRATEGIES[args.p0](state.players[0], config);
       Object.assign(state, processRound(state, allocation));
       if (state.round < TOTAL_ROUNDS) state.round++;
     }
