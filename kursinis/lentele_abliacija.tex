@@ -1,0 +1,40 @@
+% Generavimo komanda: node scripts/export-latex.js
+% Kodo commit: 5f8d473
+% Formatavimas (stulpelių plotis, šriftas, legenda) pataisytas rankiniu būdu; skaičiai nepakeisti.
+% Reikalinga \usepackage{array}.
+\begin{table}[H]
+\centering
+\small
+\setlength{\tabcolsep}{3pt}
+\caption{Balanso grupių abliacijos rezultatai}
+\label{tab:abliacija}
+\begin{tabular}{|l|>{\centering\arraybackslash\hyphenpenalty=10000}p{2.45cm}|>{\centering\arraybackslash\hyphenpenalty=10000}p{2.45cm}|>{\centering\arraybackslash\hyphenpenalty=10000}p{2.45cm}|>{\centering\arraybackslash\hyphenpenalty=10000}p{2.45cm}|>{\centering\arraybackslash\hyphenpenalty=10000}p{2.45cm}|r|}
+\hline
+\textbf{Variantas} & \textbf{Laisvasis keleivis laim., \%} & \textbf{Vanagas laim., \%} & \textbf{Išlaidautojas laim., \%} & \textbf{Bankininkas laim., \%} & \textbf{Statytojas laim., \%} & \textbf{CV} \\
+\hline
+\texttt{original} & 100,0 & 0,0 & 0,0 & 0,0 & 0,0 & 0,45 \\
+\hline
+\texttt{v2} & 15,2 & 13,8 & 28,9 & 28,1 & 14,0 & 0,05 \\
+\hline
+\texttt{original+A} & 100,0 & 0,0 & 0,0 & 0,0 & 0,0 & 0,31 \\
+\hline
+\texttt{original+B} & 100,0 & 0,0 & 0,0 & 0,0 & 0,0 & 0,35 \\
+\hline
+\texttt{original+C} & 100,0 & 0,0 & 0,0 & 0,0 & 0,0 & 0,31 \\
+\hline
+\texttt{original+D} & 100,0 & 0,0 & 0,0 & 0,0 & 0,0 & 0,58 \\
+\hline
+\texttt{original+E} & 81,7 & 0,0 & 17,0 & 0,0 & 1,4 & 0,34 \\
+\hline
+\texttt{v2-A} & 89,1 & 0,0 & 2,1 & 0,0 & 8,9 & 0,24 \\
+\hline
+\texttt{v2-B} & 19,8 & 0,0 & 78,5 & 0,0 & 1,8 & 0,14 \\
+\hline
+\texttt{v2-C} & 42,4 & 55,1 & 2,6 & 0,0 & 0,0 & 0,16 \\
+\hline
+\texttt{v2-D} & 0,0 & 12,6 & 0,4 & 38,2 & 48,9 & 0,16 \\
+\hline
+\texttt{v2-E} & 66,9 & 0,8 & 6,2 & 18,1 & 8,2 & 0,04 \\
+\hline
+\end{tabular}
+\end{table}

@@ -1,0 +1,39 @@
+% Generavimo komanda: node scripts/export-latex.js
+% Kodo commit: 5f8d473
+% Formatavimas (stulpelių plotis, šriftas, legenda) pataisytas rankiniu būdu; skaičiai nepakeisti.
+% Reikalinga \usepackage{pgfplots}; \pgfplotsset{compat=1.18}.
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}
+\begin{axis}[
+ybar,
+bar width=10pt,
+width=15.5cm,
+height=8cm,
+ymin=0,
+ymax=100,
+  ylabel={Laimėjimai, \%},
+xlabel={Sąlyga},
+symbolic x coords={original,bausme,v2},
+xticklabels={\texttt{original},\texttt{bausme},\texttt{v2}},
+xtick=data,
+enlarge x limits=0.25,
+legend columns=-1,
+legend style={at={(0.5,-0.2)},anchor=north,font=\small,/tikz/every even column/.append style={column sep=0.3cm}},
+ymajorgrids=true,
+]
+\addplot coordinates { (original,100.0) (bausme,81.7) (v2,15.2) };
+\addlegendentry{Laisvasis keleivis}
+\addplot coordinates { (original,0.0) (bausme,0.0) (v2,13.8) };
+\addlegendentry{Vanagas}
+\addplot coordinates { (original,0.0) (bausme,17.0) (v2,28.9) };
+\addlegendentry{Išlaidautojas}
+\addplot coordinates { (original,0.0) (bausme,0.0) (v2,28.1) };
+\addlegendentry{Bankininkas}
+\addplot coordinates { (original,0.0) (bausme,1.4) (v2,14.0) };
+\addlegendentry{Statytojas}
+\end{axis}
+\end{tikzpicture}
+\caption{Žaidėjų laimėjimų dalis pagal sąlygą}
+\label{fig:laimejimai}
+\end{figure}
