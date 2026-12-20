@@ -3,10 +3,11 @@ import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
-import { computeAgentDecision, computeFinalVP, createInitialState, processRound, DEFAULT_CONFIG, createMulberry32, BASE_INCOME, SURVIVAL_TAX, getMaintenanceCost } from './gameLogic.js';
+import { computeAgentDecision, computeFinalVP, createInitialState, processRound, resolveAttack, DEFAULT_CONFIG, createMulberry32, BASE_INCOME, SURVIVAL_TAX, getUpgradeCost, getMaintenanceCost, getVpPerRound, getReserveInterest } from './gameLogic.js';
 import { createInitialState as createMasterInitialState, processRound as processMasterRound, computeFinalVP as computeMasterFinalVP } from './referenceMaster.js';
 import { freerider, freerider_lifestyle, cooperator, getAvailableResources } from './strategies.js';
-import { simulate } from '../../scripts/simulate.js';
+import { getWinShares, simulate } from '../../scripts/simulate.js';
+import { PRESETS } from './presets.js';
 
 test('same seed produces identical game results', () => {
   const play = () => {
@@ -37,7 +38,7 @@ test('default config matches original master final VP for 20 seeded games', () =
     } finally { Math.random = originalRandom; }
   };
   const runEngine = seed => {
-    let state = createInitialState('P', 'N', seed, DEFAULT_CONFIG);
+    let state = createInitialState('P', 'N', seed, PRESETS.original);
     state.round = 1;
     for (let i = 0; i < 22; i++) {
       state = processRound(state, { economy: 2, military: 1, lifestyle: 0, lifestyleAction: 'maintain' });
@@ -56,6 +57,10 @@ test('default config matches original master final VP for 20 seeded games', () =
     assert.equal(firstDifferentRound, -1, `RNG/state divergence at seed ${seed}, round index ${firstDifferentRound}`);
     assert.deepEqual(current.players, original.players, `player state mismatch at seed ${seed}`);
   }
+});
+
+test('original preset exactly matches the default config', () => {
+  assert.deepEqual(PRESETS.original, DEFAULT_CONFIG);
 });
 
 test('punisher hawk targets the weakest previous economy contributor', () => {
@@ -89,6 +94,61 @@ test('economic leadership prizes are configurable', () => {
   const results = computeFinalVP(players, [], { econPrize: [100, 50] });
   assert.equal(results.find(player => player.id === 0).econLeadershipVP, 100);
   assert.equal(results.find(player => player.id === 1).econLeadershipVP, 50);
+});
+
+test('lifestyle costs, maintenance, and VP honor their config multipliers', () => {
+  const config = { lifestyleCostMult: 2, lifestyleMaintMult: 3, lifestyleVpMult: 0.6 };
+  assert.equal(getUpgradeCost(2, config), 6);
+  assert.equal(getMaintenanceCost(2, config), 6);
+  assert.equal(getVpPerRound(2, config), 4);
+});
+
+test('attacks at the lifestyle threshold remove one defender level, but lower ratios do not', () => {
+  const defenderAtThreshold = { military: 10, balance: 0, lifestyleLevel: 3 };
+  const atThreshold = resolveAttack({ military: 15, balance: 0 }, defenderAtThreshold, { attackLifestyleRatio: 1.5 });
+  assert.equal(atThreshold.ratio, 1.5);
+  assert.equal(atThreshold.lifestyleLevelsLost, 1);
+  assert.equal(defenderAtThreshold.lifestyleLevel, 2);
+
+  const defenderBelowThreshold = { military: 10, balance: 0, lifestyleLevel: 3 };
+  const belowThreshold = resolveAttack({ military: 14.9, balance: 0 }, defenderBelowThreshold, { attackLifestyleRatio: 1.5 });
+  assert.ok(belowThreshold.ratio < 1.5);
+  assert.equal(belowThreshold.lifestyleLevelsLost, 0);
+  assert.equal(defenderBelowThreshold.lifestyleLevel, 3);
+
+  const state = createInitialState('P', 'N', 7, { attackLifestyleRatio: 1.5 });
+  state.players[0].military = 20;
+  state.players[1].military = 10;
+  state.players[1].lifestyleLevel = 3;
+  state.players[1].profile = { ...state.players[1].profile, economyBase: 0, militaryBase: 0, lifestyleBase: 0, attackWillingness: 0 };
+  state.round = 1;
+  const attacked = processRound(state, {
+    economy: 0, military: 0, lifestyle: 0, lifestyleAction: 'maintain', attackTarget: 1,
+  });
+  const attackLog = attacked.debugLogs[0].phases.military.attacks.find(attack => attack.attacker === 'P');
+  assert.equal(attackLog.lifestyleLevelsLost, 1);
+});
+
+test('reserve interest is capped and never applies to non-positive balances', () => {
+  const config = { reserveInterestRate: 0.1, reserveInterestCap: 3 };
+  assert.equal(getReserveInterest(100, config), 3);
+  assert.equal(getReserveInterest(0, config), 0);
+  assert.equal(getReserveInterest(-10, config), 0);
+
+  const state = createInitialState('P', 'N', 12, config);
+  state.players[0].balance = 100;
+  state.round = 1;
+  const next = processRound(state, { economy: 0, military: 0, lifestyle: 0, lifestyleAction: 'maintain' });
+  assert.equal(next.players[0].interestEarned, 3);
+  assert.equal(next.debugLogs.at(-1).phases.interest[0].interestEarned, 3);
+});
+
+test('tied top scorers each receive an equal fractional win share', () => {
+  assert.deepEqual(getWinShares([
+    { id: 0, totalVP: 50 },
+    { id: 1, totalVP: 50 },
+    { id: 2, totalVP: 20 },
+  ]), new Map([[0, 0.5], [1, 0.5]]));
 });
 
 test('strategies allocate nothing when post-income resources are non-positive', () => {

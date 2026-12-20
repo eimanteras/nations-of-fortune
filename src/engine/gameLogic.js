@@ -64,6 +64,10 @@ export function getDowngradeRefund(currentLevel, targetLevel, config = DEFAULT_C
 export function getVpPerRound(level, config = DEFAULT_CONFIG) {
   return Math.round((LIFESTYLE_LEVELS[level]?.vpPerRound ?? 0) * (config.lifestyleVpMult ?? DEFAULT_CONFIG.lifestyleVpMult));
 }
+export function getReserveInterest(balance, config = DEFAULT_CONFIG) {
+  if (balance <= 0) return 0;
+  return Math.min(balance * (config.reserveInterestRate ?? DEFAULT_CONFIG.reserveInterestRate), config.reserveInterestCap ?? DEFAULT_CONFIG.reserveInterestCap);
+}
 
 // ─── Sentiment ──────────────────────────────────────────────────────────────
 export function getSentiment(multiplier) {
@@ -765,9 +769,7 @@ export function processRound(state, humanAllocation, options = {}) {
 
   // Phase 7: Reserve interest
   const interest = gs.players.map(p => {
-    const earned = p.balance > 0
-      ? Math.min(p.balance * config.reserveInterestRate, config.reserveInterestCap)
-      : 0;
+    const earned = getReserveInterest(p.balance, config);
     p.balance += earned;
     if (earned > 0) p.interestEarned = (p.interestEarned || 0) + earned;
     return { id: p.id, balanceBefore: pn(p.balance - earned), interestEarned: pn(earned), balanceAfter: pn(p.balance) };

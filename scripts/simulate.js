@@ -47,6 +47,12 @@ const csv = value => `"${String(value ?? '').replaceAll('"', '""')}"`;
 const headers = ['game','seed','preset','punisherHawk','econPrizeFirst','econPrizeSecond','milPrize','playerId','player','strategy_profile','finalVP','lifestyleVP','reserveVP','survivalBonusVP','contributionVP','econLeadershipVP','milSupremacyVP','won','totalContribution','finalMilitary','bankruptcies','plunderReceived','militaryLostAttacking','interestEarned','lifestyleLevelsLost'];
 const journalHeaders = ['date','command','games','seed','punisher','econPrize','vpRange','vpCV','filename','preset','changedKeys'];
 
+export function getWinShares(results) {
+  if (results.length === 0) return new Map();
+  const winners = results.filter(result => result.totalVP === results[0].totalVP);
+  return new Map(winners.map(winner => [winner.id, 1 / winners.length]));
+}
+
 export async function simulate(args = parseArgs(process.argv.slice(2)), { writeOutput = true, recordJournal = true, printSummary = true } = {}) {
   const preset = args.preset ?? 'original';
   const config = {
@@ -68,22 +74,20 @@ export async function simulate(args = parseArgs(process.argv.slice(2)), { writeO
       if (state.round < TOTAL_ROUNDS) state.round++;
     }
     const results = computeFinalVP(state.players, state.history, config);
-    const winningPlayers = results.filter(result => result.totalVP === results[0]?.totalVP);
-    if (winningPlayers.length > 1) drawGames++;
+    const winShares = getWinShares(results);
+    if (winShares.size > 1) drawGames++;
     const wars = state.debugLogs.flatMap(log => log.phases.military.attacks);
     for (const player of state.players) {
       const result = results.find(item => item.id === player.id);
       const plunderReceived = wars.filter(attack => attack.attacker === player.name).reduce((sum, attack) => sum + attack.plunder, 0);
       const militaryLostAttacking = wars.filter(attack => attack.attacker === player.name).reduce((sum, attack) => sum + attack.attackerAttrition, 0);
       const strategy = player.id === 0 ? args.p0 : player.profile.id;
-      if (winningPlayers.some(winner => winner.id === player.id)) {
-        summaries[player.id].wins += 1 / winningPlayers.length;
-      }
+      summaries[player.id].wins += winShares.get(player.id) ?? 0;
       summaries[player.id].vp += result.totalVP;
       summaries[player.id].vpSquared += result.totalVP ** 2;
       summaries[player.id].contribution += player.totalEconomyContribution;
       summaries[player.id].lifestyleLevelsLost += player.lifestyleLevelsLost || 0;
-      rows.push([game + 1, seed, preset, config.punisherHawk, config.econPrize[0], config.econPrize[1], JSON.stringify(config.milPrize), player.id, player.name, strategy, result.totalVP, result.lifestyleVP, result.reserveVP, result.survivalBonus, result.contributionVP, result.econLeadershipVP, result.milSupremacyVP, winningPlayers.some(winner => winner.id === player.id), player.totalEconomyContribution, player.military, player.bankruptcyCount, plunderReceived, militaryLostAttacking, player.interestEarned || 0, player.lifestyleLevelsLost || 0].map(csv).join(','));
+      rows.push([game + 1, seed, preset, config.punisherHawk, config.econPrize[0], config.econPrize[1], JSON.stringify(config.milPrize), player.id, player.name, strategy, result.totalVP, result.lifestyleVP, result.reserveVP, result.survivalBonus, result.contributionVP, result.econLeadershipVP, result.milSupremacyVP, winShares.has(player.id), player.totalEconomyContribution, player.military, player.bankruptcyCount, plunderReceived, militaryLostAttacking, player.interestEarned || 0, player.lifestyleLevelsLost || 0].map(csv).join(','));
     }
   }
   const output = path.resolve(args.out);
