@@ -1,0 +1,13 @@
+date,command,games,seed,punisher,econPrize,vpRange,vpCV,filename,preset,changedKeys
+"2026-12-17T12:30:34.983Z","node scripts/simulate.js --games 2 --seed 11 --out results/metrics-check.csv","2","11","false","20,10","165.5","0.31738408960543996","metrics-check.csv"
+"2026-12-17T12:31:55.542Z","node scripts/sweep.js --games 2 --seed 42 --sweep-econ 20,50","2","42","false","20,10","174","0.2987139558010807","sweep_econ.csv"
+"2026-12-17T12:32:11.725Z","node scripts/sweep.js --games 2 --seed 42 --sweep-econ 20,50","2","42","false","20,10","174","0.2987139558010807","sweep_econ.csv"
+"2026-12-17T12:32:11.851Z","node scripts/sweep.js --games 2 --seed 42 --sweep-econ 20,50","2","42","false","50,10","181.5","0.31580675070042097","sweep_econ.csv"
+"2026-12-17T12:36:01.141Z","node scripts/simulate.js ","1","1","false","20,10","144","0.29490555452452194","simulation.csv"
+"2026-12-20T06:33:01.118Z","node scripts/simulate.js --games 1 --seed 42 --p0 freerider_lifestyle --preset v2 --set milPrize=[100,20] --out C:\Users\user\AppData\Local\Temp\nations-preset-check.csv","1","42","false","80,40","67","0.1069363082894051","nations-preset-check.csv"
+"2026-12-20T06:43:42.543Z","node scripts/simulate.js --games 1 --seed 42 --p0 freerider_lifestyle --preset original --econ-prize 100,50 --out C:\Users\user\AppData\Local\Temp\nations-econ-prize-check.csv","1","42","false","100,50","290","0.3811471396497644","nations-econ-prize-check.csv","original","{""econPrize"":[100,50]}"
+"2026-12-20T06:43:42.544Z","node scripts/sweep.js --games 1 --seed 42 --sweep-econ 20,51","1","42","false","20,10","187","0.3496922621840147","sweep_econ.csv","original","{}"
+"2026-12-20T06:43:42.846Z","node scripts/sweep.js --games 1 --seed 42 --sweep-econ 20,51","1","42","false","51,25","176","0.33884778803324217","sweep_econ.csv","original","{""econPrize"":[51,25]}"
+"2026-12-20T06:45:09.270Z","node scripts/simulate.js --games 1000 --seed 42 --p0 freerider_lifestyle --preset original","1000","42","false","20,10","341.70399999999995","0.45391499362176657","simulation.csv","original","{}"
+"2026-12-20T06:45:47.203Z","node scripts/simulate.js --games 1000 --seed 42 --p0 freerider_lifestyle --preset bausme","1000","42","false","20,10","211.296","0.335665967558943","simulation.csv","bausme","{""attackLifestyleRatio"":1.5}"
+"2026-12-20T06:46:21.138Z","node scripts/simulate.js --games 1000 --seed 42 --p0 freerider_lifestyle --preset v2","1000","42","false","80,40","30.434999999999974","0.04552412650976629","simulation.csv","v2","{""lifestyleCostMult"":2,""lifestyleMaintMult"":3,""lifestyleVpMult"":0.6,""econPrize"":[80,40],""milPrize"":[100,20],""vpPerContribution"":0.2,""reserveInterestRate"":0.1,""reserveInterestCap"":30,""attackLifestyleRatio"":1.5}"

@@ -22,3 +22,8 @@ dist-ssr
 *.njsproj
 *.sln
 *.sw?
+
+# Generated simulation results
+results/*.csv
+!results/zurnalas.csv
+!results/ablation.csv
