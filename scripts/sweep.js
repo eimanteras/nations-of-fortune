@@ -2,7 +2,6 @@ import { mkdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import process from 'node:process';
 import { pathToFileURL } from 'node:url';
-import { DEFAULT_CONFIG } from '../src/engine/gameLogic.js';
 import { STRATEGIES } from '../src/engine/strategies.js';
 import { simulate } from './simulate.js';
 
@@ -35,7 +34,7 @@ export async function sweep(args = parseArgs(process.argv.slice(2))) {
       seed: args.seed,
       p0: args.p0,
       punisher: args.punisher,
-      econPrize: [prize, DEFAULT_CONFIG.econPrize[1]],
+      econPrize: [prize, Math.floor(prize / 2)],
       out: 'results/sweep_econ.csv',
     }, { writeOutput: false, recordJournal: true });
     rows.push([prize, ...result.playerStats.map(player => player.winsPct), result.vpRange, result.vpCV]);
